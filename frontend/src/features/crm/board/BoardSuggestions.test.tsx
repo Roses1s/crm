@@ -43,6 +43,26 @@ describe("Доски сотрудников", () => {
     expect(onPick).toHaveBeenCalledWith(2);
   });
 
+  it("новый вид оформляет подсказку и доску сотрудника, не меняя их действия", async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    const onLeave = vi.fn();
+    const { container } = renderWithProviders(
+      <>
+        <BoardBanner boardUserId={2} onLeave={onLeave} newView />
+        <BoardSuggestions query="кузн" excludeUserId={null} onPick={onPick} newView />
+      </>,
+    );
+
+    expect(container.querySelector(".crm-board-banner--new")).toBeInTheDocument();
+    expect(container.querySelector(".crm-board-suggestions--new")).toBeInTheDocument();
+    expect(container.querySelector(".crm-board-suggestions__row")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Кузнецов Денис/ }));
+    await user.click(screen.getByRole("button", { name: /вернуться к своей/ }));
+    expect(onPick).toHaveBeenCalledWith(2);
+    expect(onLeave).toHaveBeenCalledOnce();
+  });
+
   it("плашка показывает, чья доска открыта, и даёт вернуться", async () => {
     const user = userEvent.setup();
     const onLeave = vi.fn();

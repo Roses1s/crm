@@ -65,6 +65,20 @@ const LEADS = [
   },
 ];
 
+type TestLead = (typeof LEADS)[number];
+
+function makeLeads(count: number, startId: number, startNumber = 1): TestLead[] {
+  return Array.from({ length: count }, (_, index) => {
+    const id = startId + index;
+    return {
+      ...LEADS[0]!,
+      id,
+      name: `Клиент ${startNumber + index}`,
+      inn: String(id).padStart(10, "0"),
+    };
+  });
+}
+
 const ME = {
   id: 1,
   email: "manager@crmdetroid.ru",
@@ -77,6 +91,7 @@ const ME = {
 function startBoard(): FakeServer {
   return startFakeApi([
     { path: "/auth/me", response: ME },
+    { path: "/admin/users", response: [] },
     { path: "/crm/stages", response: STAGES },
     { path: "/crm/tags", response: [] },
     { path: "/crm/leads", query: { stage: "1" }, response: page([LEADS[0]]) },
@@ -115,6 +130,104 @@ describe("Сценарий: доска лидов", () => {
 
     expect(server.called("GET", "/crm/stages")).toBe(true);
     expect(server.called("GET", "/crm/leads")).toBe(true);
+  });
+
+  it("новая доска использует живые лиды, скрывает ИНН и меню, сохраняя переход", async () => {
+    localStorage.setItem("crm.ui.1.v1", "new");
+    setAccessToken("токен");
+    server = startBoard();
+
+    const { container } = renderWithProviders(<KanbanPage />, { route: "/crm" });
+
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "new"));
+    const cardLink = await screen.findByRole("link", { name: /ООО Ромашка/ });
+    expect(cardLink).toHaveAttribute("href", "/crm/leads/10");
+    expect(container.querySelector(".crm-kanban-column--new")).toBeInTheDocument();
+    expect(container.querySelector(".crm-lead-card--new")).toBeInTheDocument();
+    expect(screen.queryByText(/7701234567/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Меню карточки" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Приоритет 1" })).toHaveLength(2);
+    expect(screen.getAllByText("Карточек")).toHaveLength(2);
+  });
+
+  it("старый вид догружает 21-ю карточку порцией по 20 и показывает серверный итог", async () => {
+    setAccessToken("токен");
+    const firstPage = makeLeads(20, 100);
+    const twentyFirst = makeLeads(1, 120, 21);
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      { path: "/admin/users", response: [] },
+      { path: "/crm/stages", response: STAGES },
+      { path: "/crm/tags", response: [] },
+      {
+        path: "/crm/leads",
+        query: { stage: "1", page: "2", page_size: "20", is_archived: "false" },
+        response: { results: twentyFirst, count: 21, next: null, previous: 1 },
+      },
+      {
+        path: "/crm/leads",
+        query: { stage: "1", page_size: "20", is_archived: "false" },
+        response: { results: firstPage, count: 21, next: 2, previous: null },
+      },
+      {
+        path: "/crm/leads",
+        query: { stage: "2", page_size: "20", is_archived: "false" },
+        response: page([]),
+      },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithProviders(<KanbanPage />, { route: "/crm" });
+
+    expect(await screen.findByRole("button", { name: "Показать ещё 1 из 21" })).toBeVisible();
+    expect(screen.getByLabelText("Лидов в этапе: 21")).toHaveTextContent("21");
+    await user.click(screen.getByRole("button", { name: "Показать ещё 1 из 21" }));
+
+    expect(await screen.findByRole("heading", { name: /Клиент 21/ })).toBeVisible();
+    expect(
+      server.calls.some(
+        (call) =>
+          call.url.includes("stage=1") &&
+          call.url.includes("page=2") &&
+          call.url.includes("page_size=20"),
+      ),
+    ).toBe(true);
+  });
+
+  it("новый вид догружает 81-й лид порцией по 80 без потери группировки", async () => {
+    localStorage.setItem("crm.ui.1.v1", "new");
+    setAccessToken("токен");
+    const firstPage = makeLeads(80, 200);
+    const eightyFirst = makeLeads(1, 280, 81);
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      { path: "/admin/users", response: [] },
+      { path: "/crm/stages", response: STAGES },
+      {
+        path: "/crm/leads",
+        query: { page: "2", page_size: "80", is_archived: "false" },
+        response: { results: eightyFirst, count: 81, next: null, previous: 1 },
+      },
+      {
+        path: "/crm/leads",
+        query: { page_size: "80", is_archived: "false" },
+        response: { results: firstPage, count: 81, next: 2, previous: null },
+      },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithProviders(<KanbanPage />, { route: "/crm?view=list" });
+
+    expect(await screen.findByText("Клиент 1")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Показать ещё 1 из 81" })).toBeVisible();
+    expect(document.documentElement).toHaveAttribute("data-ui", "new");
+    await user.click(screen.getByRole("button", { name: "Показать ещё 1 из 81" }));
+
+    expect(await screen.findByText("Клиент 81")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Показать ещё 1 из 81" })).not.toBeInTheDocument();
+    expect(
+      server.calls.some((call) => call.url.includes("page=2") && call.url.includes("page_size=80")),
+    ).toBe(true);
   });
 
   it("поиск в шапке уходит в запрос списка", async () => {

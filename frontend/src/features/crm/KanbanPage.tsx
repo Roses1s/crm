@@ -36,6 +36,8 @@ import { useFoldedStages } from "@/features/crm/board/folded-stages";
 import { isStageDragId, reorderedStageIds, stageDragId } from "@/features/crm/board/stage-order";
 import { LeadListView } from "@/features/crm/list/LeadListView";
 import { QuickCreateLeadDialog } from "@/features/crm/lead-form/QuickCreateLeadDialog";
+import { useUiView } from "@/shared/lib/ui-view";
+import "./crm-new-view.css";
 import {
   LEAD_PAGE_SIZE,
   useCreateStage,
@@ -77,6 +79,8 @@ export function KanbanPage() {
 
   const [searchInput, setSearchInput] = useState(search);
   const { data: me } = useMe();
+  const [uiView] = useUiView(me?.id);
+  const isNewView = uiView === "new";
   const isAdmin = me?.role === "admin";
   const boardUserId = isAdmin && boardParam ? Number(boardParam) : null;
   const boardOwnerId = boardUserId ?? me?.id ?? null;
@@ -267,6 +271,7 @@ export function KanbanPage() {
             <BoardSuggestions
               query={searchInput}
               excludeUserId={boardUserId}
+              newView={isNewView}
               onPick={(userId) => {
                 // Строку поиска очищаем: на чужой доске отбор по фамилии
                 // сотрудника больше не нужен.
@@ -279,13 +284,17 @@ export function KanbanPage() {
       ></ControlPanel>
 
       {boardUserId !== null && (
-        <BoardBanner boardUserId={boardUserId} onLeave={() => setFilter("board", "")} />
+        <BoardBanner
+          boardUserId={boardUserId}
+          onLeave={() => setFilter("board", "")}
+          newView={isNewView}
+        />
       )}
 
       {(moveLead.isError || reorderStages.isError) && (
         <div
           role="alert"
-          className="mx-4 mt-3 rounded-[4px] border border-odoo-danger/30 bg-odoo-danger/10 px-3 py-2 text-sm text-odoo-danger"
+          className={`crm-kanban-page-alert mx-4 mt-3 rounded-[4px] border border-odoo-danger/30 bg-odoo-danger/10 px-3 py-2 text-sm text-odoo-danger${isNewView ? " crm-kanban-page-alert--new" : ""}`}
         >
           {reorderStages.isError
             ? "Не удалось изменить порядок этапов. Изменение отменено."
@@ -298,6 +307,8 @@ export function KanbanPage() {
       {view === "list" && (
         <LeadListView
           leads={listLeads}
+          stages={stages}
+          newView={isNewView}
           groupBy="stage"
           total={listQuery.data?.total}
           hasNextPage={listQuery.hasNextPage}
@@ -330,6 +341,7 @@ export function KanbanPage() {
                   search={search}
                   assigned={boardUserId}
                   folded={folded.includes(stage.id)}
+                  newView={isNewView}
                   onFold={() =>
                     setFolded((f) =>
                       f.includes(stage.id) ? f.filter((x) => x !== stage.id) : [...f, stage.id],
@@ -341,16 +353,16 @@ export function KanbanPage() {
               ))}
             </SortableContext>
             <DragOverlay dropAnimation={dropAnimation} zIndex={50}>
-              {activeLead ? <LeadCard lead={activeLead} isOverlay /> : null}
+              {activeLead ? <LeadCard lead={activeLead} isOverlay newView={isNewView} /> : null}
             </DragOverlay>
           </DndContext>
 
           {
-            <div className="w-[var(--odoo-kanban-group-width)] shrink-0 p-2">
+            <div className="crm-kanban-stage-creator w-[var(--odoo-kanban-group-width)] shrink-0 p-2">
               {newStage ? (
                 <input
                   autoFocus
-                  className="w-full rounded-[4px] border border-odoo-border px-2 py-1.5 text-sm"
+                  className="crm-kanban-stage-creator__input w-full rounded-[4px] border border-odoo-border px-2 py-1.5 text-sm"
                   placeholder="Название этапа"
                   value={stageName}
                   onChange={(e) => setStageName(e.target.value)}
@@ -374,7 +386,7 @@ export function KanbanPage() {
               ) : (
                 <button
                   type="button"
-                  className="flex items-center gap-1 text-sm text-odoo-text-muted hover:text-odoo-text"
+                  className="crm-kanban-stage-creator__button flex items-center gap-1 text-sm text-odoo-text-muted hover:text-odoo-text"
                   onClick={() => setNewStage(true)}
                 >
                   <Plus className="h-4 w-4" /> Добавить этап
@@ -385,7 +397,9 @@ export function KanbanPage() {
         </div>
       )}
 
-      {quickCreateOpen && <QuickCreateLeadDialog onClose={() => setQuickCreateOpen(false)} />}
+      {quickCreateOpen && (
+        <QuickCreateLeadDialog onClose={() => setQuickCreateOpen(false)} newView={isNewView} />
+      )}
     </AppShell>
   );
 }

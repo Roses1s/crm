@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { DndContext } from "@dnd-kit/core";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { LeadCardBody } from "@/features/crm/board/LeadCard";
+import { LeadCard, LeadCardBody } from "@/features/crm/board/LeadCard";
 import { StarRating } from "@/features/crm/board/StarRating";
 import { renderWithProviders } from "@/test/utils";
 import type { Lead } from "@/shared/types";
@@ -35,6 +36,36 @@ describe("Карточка лида на канбане", () => {
     const style = tag.parentElement?.getAttribute("style") ?? "";
     expect(style).toMatch(/background-color: rgb\(/);
     expect(style).toMatch(/color: rgb\(/);
+  });
+
+  it("новая карточка целиком открывает лид, не показывает ИНН и не рисует меню", () => {
+    const { container } = renderWithProviders(
+      <DndContext>
+        <LeadCard lead={LEAD} newView />
+      </DndContext>,
+      { route: "/crm" },
+    );
+
+    expect(container.querySelector(".crm-lead-card__drag--new")).toBeInTheDocument();
+    expect(container.querySelector(".crm-lead-card--new")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Уралпромснаб/ })).toHaveAttribute(
+      "href",
+      "/crm/leads/1",
+    );
+    expect(screen.queryByText(/7451234565/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Меню карточки" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Приоритет 2" })).toBeVisible();
+  });
+
+  it("новая карточка не показывает ИНН и сохраняет контакт, тег, приоритет и ответственного", () => {
+    renderWithProviders(<LeadCardBody lead={LEAD} newView />);
+
+    expect(screen.getByRole("heading", { name: LEAD.name })).toBeVisible();
+    expect(screen.queryByText(/7451234565/)).not.toBeInTheDocument();
+    expect(screen.getByText("Громов Сергей")).toBeVisible();
+    expect(screen.getByText("Крупный клиент")).toBeVisible();
+    expect(screen.getByLabelText("Приоритет: 2 из 3")).toBeVisible();
+    expect(screen.getByText("MA")).toBeVisible();
   });
 
   it("меняет приоритет по звезде без открытия карточки", async () => {
@@ -89,6 +120,23 @@ describe("Карточка лида на канбане", () => {
 
     await user.click(screen.getByRole("button", { name: "Приоритет 1" }));
     expect(onChange).toHaveBeenCalledWith(0);
+  });
+
+  it("звёзды новой карточки не передают pointer и клавиши датчику перетаскивания", () => {
+    const onPointerDown = vi.fn();
+    const onKeyDown = vi.fn();
+    renderWithProviders(<StarRating value={1} onChange={vi.fn()} newView preventDrag />);
+
+    const star = screen.getByRole("button", { name: "Приоритет 2" });
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    fireEvent.pointerDown(star);
+    fireEvent.keyDown(star, { key: " " });
+    document.removeEventListener("pointerdown", onPointerDown);
+    document.removeEventListener("keydown", onKeyDown);
+
+    expect(onPointerDown).not.toHaveBeenCalled();
+    expect(onKeyDown).not.toHaveBeenCalled();
   });
 
   it("не показывает часики: активности убраны из CRM", () => {

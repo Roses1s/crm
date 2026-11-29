@@ -60,3 +60,65 @@ it("сортирует по названию при щелчке на загол
 
   expect(rowNames()[0]).toBe("Альфа");
 });
+
+it("в новом виде сохраняет все восемь CRM-колонок и не выдаёт порцию за счётчик группы", () => {
+  renderWithProviders(
+    <LeadListView
+      leads={LEADS}
+      stages={[{ id: 1, name: "Новый", sequence: 1, color: "blue" }]}
+      groupBy="stage"
+      total={161}
+      hasNextPage
+      onLoadMore={() => undefined}
+      newView
+    />,
+  );
+
+  expect(screen.getAllByRole("columnheader")).toHaveLength(8);
+  for (const heading of [
+    "Название",
+    "ИНН",
+    "Контакт",
+    "Теги",
+    "Ответственный",
+    "Этап",
+    "Приоритет",
+  ]) {
+    expect(screen.getByRole("columnheader", { name: new RegExp(heading) })).toBeVisible();
+  }
+  expect(screen.getByText("7701234567")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Показать ещё 80 из 161" })).toBeVisible();
+
+  const groupHeader = screen.getAllByText("Новый")[0]?.closest("tr");
+  expect(groupHeader).not.toBeNull();
+  expect(within(groupHeader!).queryByText("(2)")).not.toBeInTheDocument();
+  expect(groupHeader).toHaveClass("crm-lead-list__group");
+});
+
+it("выделяет лиды и позволяет снять выделение без массового удаления", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<LeadListView leads={LEADS} newView />);
+
+  await user.click(screen.getByRole("checkbox", { name: "Выбрать лид «Альфа»" }));
+
+  expect(screen.getByText("Выбрано записей: 1")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Альфа/ })).toHaveAttribute("data-selected", "true");
+  expect(screen.queryByRole("button", { name: /Удалить/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Снять выделение" }));
+  expect(screen.queryByText(/Выбрано записей:/)).not.toBeInTheDocument();
+  expect(screen.getByRole("row", { name: /Альфа/ })).toHaveAttribute("data-selected", "false");
+});
+
+it("сохраняет трёхшаговую сортировку: по возрастанию, по убыванию и сброс", async () => {
+  const user = userEvent.setup();
+  renderWithProviders(<LeadListView leads={LEADS} />);
+  const nameHeader = screen.getByRole("button", { name: /Название/ });
+
+  await user.click(nameHeader);
+  expect(rowNames()[0]).toBe("Альфа");
+  await user.click(nameHeader);
+  expect(rowNames()[0]).toBe("Бета");
+  await user.click(nameHeader);
+  expect(rowNames()[0]).toBe("Бета");
+  expect(screen.getByRole("columnheader", { name: /Название/ })).not.toHaveAttribute("aria-sort");
+});

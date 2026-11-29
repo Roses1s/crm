@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LEAD_PAGE_SIZE } from "@/shared/api/hooks";
 import { ownerInitials, ownerLabel } from "@/shared/lib/owner";
-import type { Lead } from "@/shared/types";
+import type { Lead, Stage } from "@/shared/types";
+import { TagChip } from "@/shared/ui/tag-chip";
+import { stageColor } from "../board/stage-colors";
 import { StarRating } from "../board/StarRating";
 
 const LIST_COLUMNS = 8; // чекбокс выбора плюс 7 колонок данных
@@ -81,14 +83,14 @@ function ListTh({
     <th
       scope="col"
       aria-sort={active ? (sort!.dir === "asc" ? "ascending" : "descending") : undefined}
-      className={`group sticky top-0 z-10 bg-odoo-bg px-2 py-1.5 align-middle text-[13px] font-medium text-odoo-text shadow-[inset_0_-1px_0_rgb(var(--odoo-border))] ${
+      className={`crm-lead-list__th group sticky top-0 z-10 bg-odoo-bg px-2 py-1.5 align-middle text-[13px] font-medium text-odoo-text shadow-[inset_0_-1px_0_rgb(var(--odoo-border))] ${
         numeric ? "text-right" : "text-left"
       } ${className}`}
     >
       {sortKey && onSort ? (
         <button
           type="button"
-          className={`block max-w-full truncate hover:text-odoo-action ${
+          className={`crm-lead-list__sort block max-w-full truncate hover:text-odoo-action ${
             active ? "font-semibold text-odoo-action" : ""
           }`}
           onClick={() => onSort(sortKey)}
@@ -104,6 +106,8 @@ function ListTh({
 
 export function LeadListView({
   leads,
+  stages = [],
+  newView = false,
   groupBy,
   total = leads.length,
   hasNextPage = false,
@@ -111,6 +115,8 @@ export function LeadListView({
   onLoadMore,
 }: {
   leads: Lead[];
+  stages?: Stage[];
+  newView?: boolean;
   /** Повторяет меню группировки канбана: строки группируются так же. */
   groupBy?: "stage" | "assigned" | "";
   total?: number;
@@ -127,6 +133,7 @@ export function LeadListView({
     if (sort) all.sort((a, b) => compareLeads(a, b, sort));
     return all;
   }, [leads, sort]);
+  const stagesById = useMemo(() => new Map(stages.map((stage) => [stage.id, stage])), [stages]);
 
   const groups = useMemo(() => {
     if (!groupBy) return [{ key: "", title: "", items: sorted }];
@@ -218,7 +225,8 @@ export function LeadListView({
     return items.map((lead) => (
       <tr
         key={lead.id}
-        className={`cursor-pointer border-b border-odoo-border-light ${
+        data-selected={selected.has(lead.id) ? "true" : "false"}
+        className={`crm-lead-list__row cursor-pointer border-b border-odoo-border-light ${
           selected.has(lead.id)
             ? "bg-odoo-accent-soft"
             : "bg-odoo-surface hover:bg-odoo-surface-hover"
@@ -249,38 +257,70 @@ export function LeadListView({
         >
           {lead.logist_contact || "—"}
         </td>
-        <td className="overflow-hidden px-2 py-1">
+        <td className="crm-lead-list__tags-cell overflow-hidden px-2 py-1">
           {lead.tags?.length > 0 ? (
-            <span className="flex flex-nowrap items-center gap-1 overflow-hidden">
-              {lead.tags.map((tag) => (
-                <span
-                  key={tag.id}
-                  title={tag.name}
-                  className="inline-block max-w-[110px] shrink-0 truncate rounded-full bg-odoo-chip px-2 py-0.5 text-[11px] font-normal leading-[14px] text-odoo-chip-text"
-                >
-                  {tag.name}
-                </span>
-              ))}
-            </span>
+            newView ? (
+              <span className="crm-lead-list__tag-stack">
+                {lead.tags.map((tag) => (
+                  <TagChip
+                    key={tag.id}
+                    name={tag.name}
+                    color={tag.color}
+                    size="sm"
+                    maxWidthClassName="max-w-[110px]"
+                  />
+                ))}
+              </span>
+            ) : (
+              <span className="flex flex-nowrap items-center gap-1 overflow-hidden">
+                {lead.tags.map((tag) => (
+                  <span
+                    key={tag.id}
+                    title={tag.name}
+                    className="inline-block max-w-[110px] shrink-0 truncate rounded-full bg-odoo-chip px-2 py-0.5 text-[11px] font-normal leading-[14px] text-odoo-chip-text"
+                  >
+                    {tag.name}
+                  </span>
+                ))}
+              </span>
+            )
           ) : (
             <span className="text-odoo-text-light">—</span>
           )}
         </td>
-        <td className="px-2 py-1">
-          <span className="flex items-center gap-1.5 overflow-hidden">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm bg-odoo-primary text-[9px] font-semibold text-white">
+        <td className="crm-lead-list__owner-cell px-2 py-1">
+          <span className="crm-lead-list__owner-row flex items-center gap-1.5 overflow-hidden">
+            <span
+              className={`crm-lead-list__owner flex h-5 w-5 shrink-0 items-center justify-center rounded-sm bg-odoo-primary text-[9px] font-semibold text-white${newView ? " nv-avatar nv-avatar--table" : ""}`}
+            >
               {ownerInitials(lead)}
             </span>
-            <span className="truncate" title={lead.assigned_to_email || "Не назначен"}>
+            <span
+              className="crm-lead-list__owner-name truncate"
+              title={lead.assigned_to_email || "Не назначен"}
+            >
               {ownerLabel(lead) || "Не назначен"}
             </span>
           </span>
         </td>
-        <td className="truncate px-2 py-1" title={lead.stage_name}>
-          {lead.stage_name}
+        <td className="crm-lead-list__stage-cell truncate px-2 py-1" title={lead.stage_name}>
+          {newView ? (
+            <span className="crm-lead-list__stage">
+              <span
+                className="crm-lead-list__stage-dot"
+                aria-hidden="true"
+                style={{
+                  backgroundColor: stageColor(stagesById.get(lead.stage_id)?.color ?? "slate"),
+                }}
+              />
+              <span className="truncate">{lead.stage_name}</span>
+            </span>
+          ) : (
+            lead.stage_name
+          )}
         </td>
         <td className="px-2 py-1 pr-4 text-right">
-          <StarRating value={lead.priority} />
+          <StarRating value={lead.priority} newView={newView} />
         </td>
       </tr>
     ));
@@ -289,20 +329,24 @@ export function LeadListView({
   const hidden = Math.max(0, total - leads.length);
 
   return (
-    <div className="h-[calc(100dvh-var(--odoo-record-control-panel-height))] min-h-0 overflow-auto overscroll-contain border-t border-odoo-border-light bg-odoo-bg [scrollbar-gutter:stable]">
+    <div
+      className={`crm-lead-list h-[calc(100dvh-var(--odoo-record-control-panel-height))] min-h-0 overflow-auto overscroll-contain border-t border-odoo-border-light bg-odoo-bg [scrollbar-gutter:stable]${newView ? " crm-lead-list--new" : ""}`}
+    >
       {selectedCount > 0 && (
-        <div className="sticky top-0 z-20 flex min-h-[38px] items-center gap-3 border-b border-odoo-border-light bg-odoo-surface px-4 py-1.5 text-[13px] shadow-xs">
+        <div className="crm-lead-list__bulk sticky top-0 z-20 flex min-h-[38px] items-center gap-3 border-b border-odoo-border-light bg-odoo-surface px-4 py-1.5 text-[13px] shadow-xs">
           <span className="font-medium text-odoo-text">Выбрано записей: {selectedCount}</span>
           <button
             type="button"
-            className="rounded-[3px] border border-odoo-border bg-odoo-surface px-2.5 py-1 text-[13px] text-odoo-text transition-colors hover:bg-odoo-bg"
+            className="crm-lead-list__clear rounded-[3px] border border-odoo-border bg-odoo-surface px-2.5 py-1 text-[13px] text-odoo-text transition-colors hover:bg-odoo-bg"
             onClick={() => setSelected(new Set())}
           >
             Снять выделение
           </button>
         </div>
       )}
-      <table className="w-full min-w-[1180px] table-fixed border-collapse text-[13px] leading-[18px] text-odoo-text [font-variant-numeric:tabular-nums]">
+      <table
+        className={`crm-lead-list__table w-full min-w-[1180px] table-fixed border-collapse text-[13px] leading-[18px] text-odoo-text [font-variant-numeric:tabular-nums]${newView ? " nv-table" : ""}`}
+      >
         <colgroup>
           <col />
           <col />
@@ -320,7 +364,7 @@ export function LeadListView({
             <tr>
               <td
                 colSpan={LIST_COLUMNS}
-                className="bg-odoo-surface px-4 py-12 text-center text-[13px] text-odoo-text-muted"
+                className="crm-lead-list__empty bg-odoo-surface px-4 py-12 text-center text-[13px] text-odoo-text-muted"
               >
                 Нет лидов. Нажмите <span className="font-medium text-odoo-text">Новый</span>, чтобы
                 создать первый.
@@ -332,10 +376,27 @@ export function LeadListView({
         {groups.map((g) => (
           <tbody key={g.key || "__all"}>
             {g.title && (
-              <tr className="border-b border-odoo-border-light bg-odoo-bg">
-                <td colSpan={LIST_COLUMNS} className="px-4 py-1.5">
-                  <span className="text-[13px] font-semibold text-odoo-text">{g.title}</span>
-                  <span className="ml-2 text-[12px] text-odoo-text-muted">({g.items.length})</span>
+              <tr className="crm-lead-list__group border-b border-odoo-border-light bg-odoo-bg">
+                <td colSpan={LIST_COLUMNS} className="crm-lead-list__group-cell px-4 py-1.5">
+                  {newView && groupBy === "stage" && (
+                    <span
+                      className="crm-lead-list__stage-dot"
+                      aria-hidden="true"
+                      style={{
+                        backgroundColor: stageColor(
+                          stagesById.get(g.items[0]?.stage_id ?? -1)?.color ?? "slate",
+                        ),
+                      }}
+                    />
+                  )}
+                  <span className="crm-lead-list__group-name text-[13px] font-semibold text-odoo-text">
+                    {g.title}
+                  </span>
+                  {!newView && (
+                    <span className="ml-2 text-[12px] text-odoo-text-muted">
+                      ({g.items.length})
+                    </span>
+                  )}
                 </td>
               </tr>
             )}
@@ -346,12 +407,15 @@ export function LeadListView({
         {hasNextPage && onLoadMore && hidden > 0 && (
           <tbody>
             <tr>
-              <td colSpan={LIST_COLUMNS} className="bg-odoo-surface px-4 py-2">
+              <td
+                colSpan={LIST_COLUMNS}
+                className="crm-lead-list__more-cell bg-odoo-surface px-4 py-2"
+              >
                 <button
                   type="button"
                   disabled={isFetchingNextPage}
                   onClick={onLoadMore}
-                  className="text-[13px] text-odoo-action hover:underline disabled:cursor-wait disabled:opacity-60"
+                  className="crm-lead-list__more text-[13px] text-odoo-action hover:underline disabled:cursor-wait disabled:opacity-60"
                 >
                   {isFetchingNextPage
                     ? "Загрузка…"

@@ -11,6 +11,7 @@ export function StageColumn({
   search,
   assigned,
   folded,
+  newView = false,
   onFold,
   allStages,
   onLeadsChange,
@@ -19,6 +20,7 @@ export function StageColumn({
   search: string;
   assigned: number | null;
   folded: boolean;
+  newView?: boolean;
   onFold: () => void;
   allStages: Stage[];
   onLeadsChange: (stageId: number, leads: Lead[]) => void;
@@ -46,6 +48,7 @@ export function StageColumn({
       onLoadMore={() => void query.fetchNextPage()}
       onRetry={() => void query.refetch()}
       folded={folded}
+      newView={newView}
       onFold={onFold}
       allStages={allStages}
     />

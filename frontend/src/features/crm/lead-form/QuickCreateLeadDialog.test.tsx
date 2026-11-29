@@ -147,6 +147,33 @@ afterEach(() => {
 });
 
 describe("Быстрое создание лида", () => {
+  it("новый вид меняет оформление окна, оставляя все четыре поля обязательными", async () => {
+    setAccessToken("токен");
+    server = startFakeApi([{ path: "/crm/stages", response: STAGES }]);
+
+    const { container } = renderWithProviders(<QuickCreateLeadDialog onClose={vi.fn()} newView />, {
+      route: "/crm",
+    });
+
+    const dialog = screen.getByRole("dialog", { name: "Новый лид" });
+    expect(dialog).toHaveClass("crm-quick-create-modal");
+    expect(container.querySelector(".crm-quick-create--new")).toBeInTheDocument();
+    expect(screen.getAllByRole("textbox")).toHaveLength(4);
+    for (const label of ["Название компании", "ИНН", "Контакт логиста", "Телефон логиста"]) {
+      expect(screen.getByLabelText(label)).toHaveClass("nv-input");
+      expect(screen.getByLabelText(label)).toBeRequired();
+    }
+    expect(screen.getByRole("button", { name: "Отмена" })).toHaveAttribute(
+      "data-nv-variant",
+      "secondary",
+    );
+    expect(screen.getByRole("button", { name: "Создать" })).toHaveAttribute(
+      "data-nv-variant",
+      "primary",
+    );
+    await waitFor(() => expect(server?.called("GET", "/crm/stages")).toBe(true));
+  });
+
   it("предупреждает о дубле ИНН, но не блокирует создание", async () => {
     setAccessToken("токен");
     server = startFakeApi([

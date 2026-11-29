@@ -14,25 +14,27 @@ import { StarRating } from "./StarRating";
 export function LeadCardBody({
   lead,
   menuSpace = false,
+  newView = false,
   onPriorityChange,
 }: {
   lead: Lead;
   menuSpace?: boolean;
+  newView?: boolean;
   onPriorityChange?: (priority: number) => void;
 }) {
-  const title = `${lead.name} — ${lead.inn}`;
+  const title = newView ? lead.name : `${lead.name} — ${lead.inn}`;
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="crm-lead-card__content flex h-full min-h-0 flex-col overflow-hidden">
       <div className={menuSpace ? "pr-7" : ""}>
         <h3
-          className="line-clamp-2 text-[13px] font-semibold leading-[17px] text-odoo-text"
+          className="crm-lead-card__title line-clamp-2 text-[13px] font-semibold leading-[17px] text-odoo-text"
           title={title}
         >
           {title}
         </h3>
         <p
-          className="mt-px truncate text-[12px] leading-4 text-odoo-text-muted"
+          className="crm-lead-card__contact mt-px truncate text-[12px] leading-4 text-odoo-text-muted"
           title={lead.logist_contact || lead.name}
         >
           {lead.logist_contact || lead.name}
@@ -40,22 +42,27 @@ export function LeadCardBody({
       </div>
 
       {lead.tags?.length > 0 && (
-        <div className="mt-0.5 flex flex-wrap gap-1 overflow-hidden">
+        <div className="crm-lead-card__tags mt-0.5 flex flex-wrap gap-1 overflow-hidden">
           {lead.tags.map((tag) => (
             <TagChip key={tag.id} name={tag.name} color={tag.color} />
           ))}
         </div>
       )}
 
-      <div className="mt-0.5 flex shrink-0 items-end justify-between gap-2">
+      <div className="crm-lead-card__footer mt-0.5 flex shrink-0 items-end justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <StarRating value={lead.priority} onChange={onPriorityChange} />
+          <StarRating
+            value={lead.priority}
+            onChange={onPriorityChange}
+            newView={newView}
+            preventDrag={newView}
+          />
         </div>
         <span
           title={
             [ownerLabel(lead), lead.assigned_to_email].filter(Boolean).join(" · ") || "Не назначен"
           }
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm bg-odoo-primary text-[9px] font-semibold text-white"
+          className={`crm-lead-card__owner flex h-5 w-5 shrink-0 items-center justify-center rounded-sm bg-odoo-primary text-[9px] font-semibold text-white${newView ? " nv-avatar nv-avatar--xs" : ""}`}
         >
           {ownerInitials(lead)}
         </span>
@@ -68,7 +75,15 @@ export function LeadCardBody({
  * Карточка на доске. Перетаскивание работает через dnd-kit: карточку
  * можно тянуть в другую колонку, этап сохраняется на сервере (KanbanPage).
  */
-export function LeadCard({ lead, isOverlay }: { lead: Lead; isOverlay?: boolean }) {
+export function LeadCard({
+  lead,
+  isOverlay,
+  newView = false,
+}: {
+  lead: Lead;
+  isOverlay?: boolean;
+  newView?: boolean;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const updatePriority = useUpdateLeadPriority();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -90,7 +105,7 @@ export function LeadCard({ lead, isOverlay }: { lead: Lead; isOverlay?: boolean 
 
   const inner = (
     <div
-      className={`overflow-hidden bg-odoo-board-card px-3 py-2 ${
+      className={`crm-lead-card${newView ? " crm-lead-card--new" : ""}${newView && isOverlay ? " crm-lead-card--overlay" : ""} overflow-hidden bg-odoo-board-card px-3 py-2 ${
         isOverlay
           ? "w-[var(--odoo-kanban-record-current-width)] -rotate-[3deg] scale-[1.02] cursor-grabbing border border-odoo-primary shadow-2xl transition-transform"
           : isDragging
@@ -100,7 +115,8 @@ export function LeadCard({ lead, isOverlay }: { lead: Lead; isOverlay?: boolean 
     >
       <LeadCardBody
         lead={lead}
-        menuSpace={!isOverlay}
+        menuSpace={!isOverlay && !newView}
+        newView={newView}
         onPriorityChange={
           isOverlay
             ? undefined
@@ -116,7 +132,10 @@ export function LeadCard({ lead, isOverlay }: { lead: Lead; isOverlay?: boolean 
         }
       />
       {updatePriority.isError && (
-        <p role="alert" className="px-3 pt-1 text-[11px] leading-4 text-odoo-danger">
+        <p
+          role="alert"
+          className="crm-lead-card__error px-3 pt-1 text-[11px] leading-4 text-odoo-danger"
+        >
           {updatePriority.error instanceof ApiError && updatePriority.error.code === "lead_conflict"
             ? "Карточка уже изменена. Доска обновлена — выберите приоритет ещё раз."
             : "Не удалось сохранить приоритет."}
@@ -133,10 +152,10 @@ export function LeadCard({ lead, isOverlay }: { lead: Lead; isOverlay?: boolean 
       style={style}
       {...attributes}
       {...listeners}
-      className="group relative mx-[var(--odoo-kanban-group-padding-x)] mb-px touch-none"
+      className={`crm-lead-card__drag group relative mx-[var(--odoo-kanban-group-padding-x)] mb-px touch-none${newView ? " crm-lead-card__drag--new" : ""}`}
       aria-label={`Переместить ${lead.name}`}
     >
-      {!isDragging && (
+      {!newView && !isDragging && (
         <div className="absolute right-1 top-1 z-20">
           <button
             type="button"
@@ -176,7 +195,7 @@ export function LeadCard({ lead, isOverlay }: { lead: Lead; isOverlay?: boolean 
       {isDragging ? (
         inner
       ) : (
-        <Link to={`/crm/leads/${lead.id}`} className="block">
+        <Link to={`/crm/leads/${lead.id}`} className="crm-lead-card__link block">
           {inner}
         </Link>
       )}

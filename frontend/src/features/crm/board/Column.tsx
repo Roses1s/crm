@@ -4,6 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { MoreHorizontal } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { ApiError } from "@/shared/api/client";
 import { KANBAN_PAGE_SIZE, useDeleteStage, useUpdateStage } from "@/shared/api/hooks";
 import { Modal } from "@/shared/ui/modal";
 import type { Lead, Stage } from "@/shared/types";
@@ -27,6 +28,7 @@ export function Column({
   onLoadMore,
   onRetry,
   folded,
+  newView = false,
   onFold,
   allStages,
 }: {
@@ -40,6 +42,7 @@ export function Column({
   onLoadMore?: () => void;
   onRetry?: () => void;
   folded: boolean;
+  newView?: boolean;
   onFold: () => void;
   allStages: Stage[];
 }) {
@@ -82,14 +85,14 @@ export function Column({
         onClick={onFold}
         {...stageDragAttributes}
         {...stageDragListeners}
-        className="flex h-full w-10 shrink-0 cursor-grab flex-col items-center bg-odoo-board-canvas py-3 active:cursor-grabbing"
+        className={`crm-kanban-column crm-kanban-column--folded flex h-full w-10 shrink-0 cursor-grab flex-col items-center bg-odoo-board-canvas py-3 active:cursor-grabbing${newView ? " crm-kanban-column--new-folded" : ""}${isOver ? " is-drag-over" : ""}`}
         style={{
           borderTop: `3px solid ${color}`,
           transform: CSS.Translate.toString(stageTransform),
           transition: stageTransition,
         }}
       >
-        <span className="mt-8 origin-center rotate-180 text-[12px] font-semibold tracking-wide text-odoo-text [writing-mode:vertical-rl]">
+        <span className="crm-kanban-column__folded-name mt-8 origin-center rotate-180 text-[12px] font-semibold tracking-wide text-odoo-text [writing-mode:vertical-rl]">
           {stage.name} ({leadCount})
         </span>
       </button>
@@ -107,17 +110,20 @@ export function Column({
         transform: CSS.Translate.toString(stageTransform),
         transition: stageTransition,
       }}
-      className={`flex h-full w-[var(--odoo-kanban-group-width)] shrink-0 snap-center flex-col transition-colors duration-200 ${
-        isOver ? "bg-odoo-drop" : "bg-odoo-board-canvas"
-      } ${isStageDragging ? "opacity-40" : ""}`}
+      className={`crm-kanban-column flex h-full w-[var(--odoo-kanban-group-width)] shrink-0 snap-center flex-col transition-colors duration-200 ${
+        isOver ? "bg-odoo-drop crm-kanban-column--over" : "bg-odoo-board-canvas"
+      } ${isStageDragging ? "opacity-40" : ""}${newView ? " crm-kanban-column--new" : ""}`}
     >
-      <div className="crm-kanban-stage-header shrink-0 bg-odoo-board-canvas px-[var(--odoo-kanban-group-padding-x)] py-2">
+      <div
+        className={`crm-kanban-stage-header shrink-0 bg-odoo-board-canvas px-[var(--odoo-kanban-group-padding-x)] py-2${newView ? " crm-kanban-stage-header--new" : ""}`}
+        style={newView ? { borderTop: `3px solid ${color}` } : undefined}
+      >
         <div className="flex items-start justify-between gap-1">
           <div className="min-w-0">
             {editing ? (
               <input
                 autoFocus
-                className="w-full rounded-[3px] border border-odoo-primary px-1 text-[13px] font-semibold leading-[18px]"
+                className={`crm-kanban-stage-title-input w-full rounded-[3px] border border-odoo-primary px-1 text-[13px] font-semibold leading-[18px]${newView ? " nv-input" : ""}`}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onBlur={() => {
@@ -135,15 +141,26 @@ export function Column({
                 type="button"
                 {...stageDragAttributes}
                 {...stageDragListeners}
-                className="cursor-grab truncate text-[13px] font-semibold leading-[18px] text-odoo-text active:cursor-grabbing"
+                className={`crm-kanban-stage-title cursor-grab truncate text-[13px] font-semibold leading-[18px] text-odoo-text active:cursor-grabbing${newView ? " crm-kanban-stage-title--new" : ""}`}
                 onDoubleClick={() => setEditing(true)}
                 title="Двойной клик — переименовать"
               >
-                {stage.name}
+                {newView && (
+                  <span
+                    className="crm-kanban-stage-dot"
+                    aria-hidden="true"
+                    style={{ backgroundColor: color }}
+                  />
+                )}
+                {newView ? (
+                  <span className="crm-kanban-stage-title__text">{stage.name}</span>
+                ) : (
+                  stage.name
+                )}
               </button>
             )}
           </div>
-          <div className="relative flex items-center gap-px">
+          <div className="crm-kanban-stage-controls relative flex items-center gap-px">
             <button
               type="button"
               className="crm-kanban-stage-secondary-action crm-kanban-stage-fold-action inline-flex h-6 w-5 items-center justify-center rounded-sm text-[17px] leading-none text-odoo-text-muted hover:bg-odoo-surface-sunken hover:text-odoo-text"
@@ -158,6 +175,8 @@ export function Column({
                 <button
                   type="button"
                   className="crm-kanban-stage-secondary-action crm-kanban-stage-menu-action inline-flex h-6 w-6 items-center justify-center rounded-sm text-odoo-text-muted hover:bg-odoo-surface-sunken hover:text-odoo-text"
+                  aria-haspopup="menu"
+                  aria-expanded={menu}
                   onClick={() => setMenu((v) => !v)}
                   title="Меню этапа"
                   aria-label="Меню этапа"
@@ -165,10 +184,10 @@ export function Column({
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
                 {menu && (
-                  <div className="absolute right-0 top-6 z-20 min-w-[200px] rounded-[4px] border border-odoo-border bg-odoo-surface py-1 shadow-lg">
+                  <div className="crm-kanban-stage-menu absolute right-0 top-6 z-20 min-w-[200px] rounded-[4px] border border-odoo-border bg-odoo-surface py-1 shadow-lg">
                     <button
                       type="button"
-                      className="block w-full px-3 py-1.5 text-left text-sm hover:bg-odoo-bg"
+                      className="crm-kanban-stage-menu__item block w-full px-3 py-1.5 text-left text-sm hover:bg-odoo-bg"
                       onClick={() => {
                         setMenu(false);
                         setEditing(true);
@@ -176,13 +195,14 @@ export function Column({
                     >
                       Переименовать
                     </button>
-                    <div className="flex flex-wrap gap-1 px-3 py-1.5">
+                    <div className="crm-kanban-stage-menu__colors flex flex-wrap gap-1 px-3 py-1.5">
                       {Object.keys(STAGE_COLORS).map((c) => (
                         <button
                           key={c}
                           type="button"
                           aria-label={`Цвет ${c}`}
-                          className="h-4 w-4 rounded-full border border-odoo-surface shadow-sm"
+                          aria-pressed={stage.color === c}
+                          className="crm-kanban-stage-menu__swatch h-4 w-4 rounded-full border border-odoo-surface shadow-sm"
                           style={{ background: STAGE_COLORS[c] }}
                           onClick={() => {
                             setMenu(false);
@@ -193,7 +213,7 @@ export function Column({
                     </div>
                     <button
                       type="button"
-                      className="block w-full px-3 py-1.5 text-left text-sm text-odoo-danger hover:bg-odoo-bg"
+                      className="crm-kanban-stage-menu__delete block w-full px-3 py-1.5 text-left text-sm text-odoo-danger hover:bg-odoo-bg"
                       onClick={() => {
                         setMenu(false);
                         setMoveTo(allStages.find((s) => s.id !== stage.id)?.id ?? null);
@@ -208,46 +228,63 @@ export function Column({
             }
           </div>
         </div>
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <div className="h-3 w-1/2 overflow-hidden bg-odoo-track">
-            <div
-              className="h-full min-w-1"
-              style={{
-                width: `${Math.min(100, Math.max(4, leadCount * 12))}%`,
-                backgroundColor: color,
-              }}
-            />
+        {newView ? (
+          <div className="crm-kanban-stage-summary">
+            <span>Карточек</span>
+            <span
+              className="crm-kanban-stage-summary__count"
+              aria-label={`Лидов в этапе: ${leadCount}`}
+            >
+              {leadCount}
+            </span>
           </div>
-          <span
-            className="flex h-3 w-5 shrink-0 items-center justify-end text-right text-[13px] font-semibold leading-none text-odoo-text [font-variant-numeric:tabular-nums]"
-            aria-label={`Лидов в этапе: ${leadCount}`}
-          >
-            {leadCount}
-          </span>
-        </div>
+        ) : (
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <div className="h-3 w-1/2 overflow-hidden bg-odoo-track">
+              <div
+                className="h-full min-w-1"
+                style={{
+                  width: `${Math.min(100, Math.max(4, leadCount * 12))}%`,
+                  backgroundColor: color,
+                }}
+              />
+            </div>
+            <span
+              className="flex h-3 w-5 shrink-0 items-center justify-end text-right text-[13px] font-semibold leading-none text-odoo-text [font-variant-numeric:tabular-nums]"
+              aria-label={`Лидов в этапе: ${leadCount}`}
+            >
+              {leadCount}
+            </span>
+          </div>
+        )}
       </div>
+      {newView && patch.isError && (
+        <p role="alert" className="crm-kanban-stage-error">
+          {patch.error instanceof ApiError ? patch.error.message : "Не удалось изменить этап."}
+        </p>
+      )}
       {confirmDelete && (
         <Modal
           label="Удаление этапа"
           onClose={() => setConfirmDelete(false)}
-          panelClassName="w-full max-w-sm"
+          panelClassName={`w-full max-w-sm${newView ? " crm-stage-delete-dialog" : ""}`}
         >
           <div>
-            <h3 className="text-[15px] font-semibold text-odoo-text">
+            <h3 className="crm-stage-delete-dialog__title text-[15px] font-semibold text-odoo-text">
               Удалить этап «{stage.name}»?
             </h3>
             {isLoading ? (
-              <p className="mt-2 text-[13px] text-odoo-text-muted">
+              <p className="crm-stage-delete-dialog__text mt-2 text-[13px] text-odoo-text-muted">
                 Проверяем количество карточек…
               </p>
             ) : leadCount > 0 ? (
               <>
-                <p className="mt-2 text-[13px] text-odoo-text-muted">
+                <p className="crm-stage-delete-dialog__text mt-2 text-[13px] text-odoo-text-muted">
                   В этапе {leadCount} лид(ов). Выберите, куда их перенести — без этого удалить
                   нельзя.
                 </p>
                 <select
-                  className="mt-3 w-full rounded-[4px] border border-odoo-border px-2.5 py-1.5 text-sm"
+                  className={`crm-stage-delete-dialog__select mt-3 w-full rounded-[4px] border border-odoo-border px-2.5 py-1.5 text-sm${newView ? " nv-input" : ""}`}
                   value={moveTo ?? ""}
                   onChange={(e) => setMoveTo(Number(e.target.value))}
                 >
@@ -261,14 +298,22 @@ export function Column({
                 </select>
               </>
             ) : (
-              <p className="mt-2 text-[13px] text-odoo-text-muted">
+              <p className="crm-stage-delete-dialog__text mt-2 text-[13px] text-odoo-text-muted">
                 Этап пустой, лиды не пострадают.
+              </p>
+            )}
+            {newView && remove.isError && (
+              <p role="alert" className="crm-stage-delete-dialog__error mt-3 text-[13px]">
+                {remove.error instanceof ApiError
+                  ? remove.error.message
+                  : "Не удалось удалить этап."}
               </p>
             )}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                className="h-8 rounded-[4px] border border-odoo-border px-3 text-sm text-odoo-text hover:bg-odoo-bg"
+                className={`crm-stage-delete-dialog__cancel h-8 rounded-[4px] border border-odoo-border px-3 text-sm text-odoo-text hover:bg-odoo-bg${newView ? " nv-button" : ""}`}
+                data-nv-variant={newView ? "secondary" : undefined}
                 onClick={() => setConfirmDelete(false)}
               >
                 Отмена
@@ -276,7 +321,9 @@ export function Column({
               <button
                 type="button"
                 disabled={remove.isPending || isLoading || (leadCount > 0 && moveTo === null)}
-                className="h-8 rounded-[4px] bg-odoo-danger px-3 text-sm font-medium text-white disabled:opacity-60"
+                className={`crm-stage-delete-dialog__confirm h-8 rounded-[4px] bg-odoo-danger px-3 text-sm font-medium text-white disabled:opacity-60${newView ? " nv-button" : ""}`}
+                data-nv-variant={newView ? "danger" : undefined}
+                data-nv-state={remove.isPending ? "pending" : undefined}
                 onClick={() => {
                   remove.mutate(
                     {
@@ -294,23 +341,30 @@ export function Column({
         </Modal>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
+      <div
+        className={`crm-kanban-column__cards flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]${newView ? " crm-kanban-column__cards--new" : ""}`}
+      >
         <SortableContext
           items={leads.map((lead) => `lead-${lead.id}`)}
           strategy={verticalListSortingStrategy}
         >
           {leads.map((lead) => (
-            <LeadCard key={lead.id} lead={lead} />
+            <LeadCard key={lead.id} lead={lead} newView={newView} />
           ))}
         </SortableContext>
+        {newView && !isLoading && !isError && leads.length === 0 && (
+          <div className="crm-kanban-column__empty">Перетащите лид сюда</div>
+        )}
         {isLoading && leads.length === 0 && (
-          <p className="px-3 py-4 text-center text-[12px] text-odoo-text-muted">Загрузка…</p>
+          <p className="crm-kanban-column__loading px-3 py-4 text-center text-[12px] text-odoo-text-muted">
+            Загрузка…
+          </p>
         )}
         {isError && onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            className="mx-2.5 mb-2 rounded-[3px] border border-odoo-danger/30 px-2 py-1.5 text-[12px] text-odoo-danger"
+            className="crm-kanban-column__retry mx-2.5 mb-2 rounded-[3px] border border-odoo-danger/30 px-2 py-1.5 text-[12px] text-odoo-danger"
           >
             Не удалось загрузить лиды. Повторить
           </button>
@@ -320,7 +374,7 @@ export function Column({
             type="button"
             disabled={isFetchingNextPage}
             onClick={onLoadMore}
-            className="mx-2.5 mb-2 rounded-[3px] border border-dashed border-odoo-border px-2 py-1.5 text-[13px] text-odoo-text-muted transition-colors hover:bg-odoo-surface-hover hover:text-odoo-text disabled:cursor-wait disabled:opacity-60"
+            className="crm-kanban-column__more mx-2.5 mb-2 rounded-[3px] border border-dashed border-odoo-border px-2 py-1.5 text-[13px] text-odoo-text-muted transition-colors hover:bg-odoo-surface-hover hover:text-odoo-text disabled:cursor-wait disabled:opacity-60"
           >
             {isFetchingNextPage
               ? "Загрузка…"

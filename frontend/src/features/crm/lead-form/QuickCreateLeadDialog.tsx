@@ -20,12 +20,20 @@ type QuickForm = typeof emptyForm;
  * Этап — первый на собственной доске создателя: лид всегда появляется у
  * автора, даже если администратор в этот момент смотрит чужую доску.
  */
-export function QuickCreateLeadDialog({ onClose }: { onClose: () => void }) {
+export function QuickCreateLeadDialog({
+  onClose,
+  newView = false,
+}: {
+  onClose: () => void;
+  newView?: boolean;
+}) {
   const navigate = useNavigate();
   const { data: stages = [] } = useStages();
   const createLead = useCreateLead();
   const [form, setForm] = useState<QuickForm>(emptyForm);
   const [error, setError] = useState("");
+  const formInputClass = `${inputCls}${newView ? " nv-input" : ""}`;
+  const formLabelClass = `${labelCls}${newView ? " nv-field__label" : ""}`;
 
   // Предупреждение о дубле ИНН не блокирует создание, а только
   // предупреждает, если лид с таким ИНН уже есть. Видимость — как в
@@ -77,38 +85,44 @@ export function QuickCreateLeadDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal label="Новый лид" onClose={onClose}>
+    <Modal
+      label="Новый лид"
+      onClose={onClose}
+      panelClassName={`w-full max-w-md${newView ? " crm-quick-create-modal" : ""}`}
+    >
       <form
-        className="w-full"
+        className={`crm-quick-create w-full${newView ? " crm-quick-create--new" : ""}`}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <h3 className="text-[15px] font-semibold text-odoo-text">Новый лид</h3>
-        <p className="mt-1 text-[13px] text-odoo-text-muted">
+        <h3 className="crm-quick-create__title text-[15px] font-semibold text-odoo-text">
+          Новый лид
+        </h3>
+        <p className="crm-quick-create__intro mt-1 text-[13px] text-odoo-text-muted">
           Остальное — теги, приоритет, email, заявки — можно добавить на карточке сразу после
           создания.
         </p>
 
         <div className="mt-3 flex flex-col gap-3">
           <label>
-            <span className={labelCls}>Название компании</span>
+            <span className={formLabelClass}>Название компании</span>
             <input
               autoFocus
               required
-              className={inputCls}
+              className={formInputClass}
               placeholder="например, ООО «Ромашка»"
               value={form.name}
               onChange={(e) => set("name", e.target.value)}
             />
           </label>
           <label>
-            <span className={labelCls}>ИНН</span>
+            <span className={formLabelClass}>ИНН</span>
             <input
               required
               inputMode="numeric"
-              className={inputCls}
+              className={formInputClass}
               placeholder="10 или 12 цифр"
               value={form.inn}
               onChange={(e) => set("inn", e.target.value)}
@@ -118,7 +132,7 @@ export function QuickCreateLeadDialog({ onClose }: { onClose: () => void }) {
           {sameInn.length > 0 && (
             <p
               role="alert"
-              className="rounded-[4px] bg-odoo-tag-yellow-bg px-2.5 py-2 text-[12px] leading-5 text-odoo-tag-yellow-text"
+              className={`crm-quick-create__duplicate rounded-[4px] bg-odoo-tag-yellow-bg px-2.5 py-2 text-[12px] leading-5 text-odoo-tag-yellow-text${newView ? " nv-alert nv-alert--warning" : ""}`}
             >
               Лид с таким ИНН уже есть: «{sameInn[0].name}»
               {sameInn[0].assigned_to_name
@@ -129,20 +143,20 @@ export function QuickCreateLeadDialog({ onClose }: { onClose: () => void }) {
           )}
 
           <label>
-            <span className={labelCls}>Контакт логиста</span>
+            <span className={formLabelClass}>Контакт логиста</span>
             <input
               required
-              className={inputCls}
+              className={formInputClass}
               placeholder="Фамилия Имя"
               value={form.logist_contact}
               onChange={(e) => set("logist_contact", e.target.value)}
             />
           </label>
           <label>
-            <span className={labelCls}>Телефон логиста</span>
+            <span className={formLabelClass}>Телефон логиста</span>
             <input
               required
-              className={inputCls}
+              className={formInputClass}
               placeholder="+7 900 000-00-00"
               value={form.logist_phone}
               onChange={(e) => set("logist_phone", e.target.value)}
@@ -151,7 +165,10 @@ export function QuickCreateLeadDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 text-[13px] text-odoo-danger">
+          <p
+            role="alert"
+            className={`crm-quick-create__error mt-3 text-[13px] text-odoo-danger${newView ? " nv-alert nv-alert--danger" : ""}`}
+          >
             {error}
           </p>
         )}
@@ -160,14 +177,17 @@ export function QuickCreateLeadDialog({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="h-8 rounded-[4px] border border-odoo-border px-3 text-sm text-odoo-text hover:bg-odoo-bg"
+            className={`crm-quick-create__cancel h-8 rounded-[4px] border border-odoo-border px-3 text-sm text-odoo-text hover:bg-odoo-bg${newView ? " nv-button" : ""}`}
+            data-nv-variant={newView ? "secondary" : undefined}
           >
             Отмена
           </button>
           <button
             type="submit"
             disabled={createLead.isPending}
-            className="h-8 rounded-[4px] bg-odoo-primary px-3 text-sm font-medium text-white transition-colors hover:bg-odoo-primary-hover disabled:opacity-60"
+            className={`crm-quick-create__submit h-8 rounded-[4px] bg-odoo-primary px-3 text-sm font-medium text-white transition-colors hover:bg-odoo-primary-hover disabled:opacity-60${newView ? " nv-button" : ""}`}
+            data-nv-variant={newView ? "primary" : undefined}
+            data-nv-state={createLead.isPending ? "pending" : undefined}
           >
             {createLead.isPending ? "Создаём…" : "Создать"}
           </button>
