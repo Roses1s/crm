@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
 import { AccountingPage } from "./AccountingPage";
@@ -8,6 +8,8 @@ import { renderWithProviders } from "@/test/utils";
 
 let server: FakeServer | undefined;
 const previousThemeClass = document.documentElement.className;
+const DEVELOPMENT_DESCRIPTION =
+  "Раздел в разработке — скоро здесь появятся счета, банк и кассовые операции";
 
 afterEach(() => {
   server?.restore();
@@ -18,7 +20,7 @@ afterEach(() => {
   document.documentElement.className = previousThemeClass;
 });
 
-it("uses theme-aware colors instead of forcing the dark theme", async () => {
+it("keeps the legacy accounting content and uses theme-aware colors", async () => {
   setAccessToken("токен");
   server = startFakeApi([
     {
@@ -36,18 +38,32 @@ it("uses theme-aware colors instead of forcing the dark theme", async () => {
 
   const { container } = renderWithProviders(<AccountingPage />, { route: "/accounting" });
 
-  expect(await screen.findByRole("heading", { name: "Бухгалтерия" })).toBeVisible();
-  const page = container.querySelector("[data-accounting-page]");
+  const legacyHeading = await screen.findByRole("heading", { name: "Бухгалтерия" });
+  expect(legacyHeading).toBeVisible();
+  const legacyDescription = screen.getByText(DEVELOPMENT_DESCRIPTION);
+  expect(legacyDescription).toBeVisible();
+  expect(legacyDescription.closest('[aria-hidden="true"]')).toBeNull();
+  expect(container.querySelector(".nv-control-panel--new-only")).not.toBeVisible();
+  const page = container.querySelector<HTMLElement>("[data-accounting-page]")!;
+  const accountingContent = within(page);
   expect(page).toHaveClass("bg-odoo-bg", "text-odoo-text");
   expect(container.querySelector(".bg-odoo-dark")).not.toBeInTheDocument();
   const hasHardcodedLightText = [...container.querySelectorAll<HTMLElement>("[class]")].some(
     (element) => element.classList.contains("text-white/50"),
   );
   expect(hasHardcodedLightText).toBe(false);
-  expect(screen.getByText("Счета-фактуры для клиентов").parentElement?.parentElement).toHaveClass(
-    "bg-odoo-surface",
-    "border-odoo-border-light",
-  );
+  for (const cardTitle of [
+    "Счета-фактуры для клиентов",
+    "Счета поставщиков",
+    "Банк",
+    "Наличные",
+    "Разные операции",
+  ]) {
+    expect(accountingContent.getByText(cardTitle)).toBeVisible();
+  }
+  expect(
+    accountingContent.getByText("Счета-фактуры для клиентов").parentElement?.parentElement,
+  ).toHaveClass("bg-odoo-surface", "border-odoo-border-light");
 });
 
 it("в новом виде помещает бухгалтерию в общую верхнюю строку без второго заголовка", async () => {
@@ -72,11 +88,16 @@ it("в новом виде помещает бухгалтерию в общую
   await waitFor(() =>
     expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new"),
   );
-  const toolbarTitle = container.querySelector(".nv-control-panel__title")!;
-  expect(toolbarTitle).toHaveTextContent("Бухгалтерия");
-  expect(toolbarTitle).toBeVisible();
+  const toolbarTitles = container.querySelectorAll(".nv-control-panel__title");
+  expect(toolbarTitles).toHaveLength(1);
+  expect(toolbarTitles[0]).toHaveTextContent("Бухгалтерия");
+  expect(toolbarTitles[0]).toBeVisible();
   expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
   expect(container.querySelectorAll(".nv-control-panel")).toHaveLength(1);
   expect(container.querySelector(".nv-control-panel--new-only")).toBeVisible();
   expect(container.querySelector("[data-accounting-page] h1")).not.toBeInTheDocument();
+
+  const developmentDescription = screen.getByText(DEVELOPMENT_DESCRIPTION);
+  expect(developmentDescription).toBeVisible();
+  expect(developmentDescription.closest('[aria-hidden="true"]')).toBeNull();
 });

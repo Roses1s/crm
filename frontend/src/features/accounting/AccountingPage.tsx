@@ -25,19 +25,21 @@ export function AccountingPage() {
       <div data-accounting-page className="bg-odoo-bg text-odoo-text">
         <div className="px-4 pb-16 pt-6 sm:px-8">
           <div className="mx-auto max-w-5xl">
-            <LegacyShellOnly>
-              <div className="mb-8 flex items-center gap-3">
+            <div className="mb-8 flex items-center gap-3">
+              <LegacyShellOnly>
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-odoo-primary text-white">
                   <Landmark className="h-5 w-5" strokeWidth={1.75} />
                 </div>
-                <div>
+              </LegacyShellOnly>
+              <div>
+                <LegacyShellOnly>
                   <h1 className="text-[15px] font-semibold text-odoo-text">Бухгалтерия</h1>
-                  <p className="text-[12px] text-odoo-text-muted">
-                    Раздел в разработке — скоро здесь появятся счета, банк и кассовые операции
-                  </p>
-                </div>
+                </LegacyShellOnly>
+                <p className="text-[12px] text-odoo-text-muted">
+                  Раздел в разработке — скоро здесь появятся счета, банк и кассовые операции
+                </p>
               </div>
-            </LegacyShellOnly>
+            </div>
 
             <div
               aria-hidden="true"
