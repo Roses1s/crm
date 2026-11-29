@@ -358,7 +358,11 @@ export function KanbanPage() {
           </DndContext>
 
           {
-            <div className="crm-kanban-stage-creator w-[var(--odoo-kanban-group-width)] shrink-0 p-2">
+            <div
+              className={`crm-kanban-stage-creator shrink-0 p-2${
+                isNewView ? "" : " w-[var(--odoo-kanban-group-width)]"
+              }`}
+            >
               {newStage ? (
                 <input
                   autoFocus

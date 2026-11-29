@@ -7,7 +7,7 @@
 /* Доска */
 html[data-ui="new"] .crm-kanban-renderer {
   height: calc(100dvh - var(--nv-topbar-h, 64px));
-  gap: 14px;
+  gap: 10px;
   padding: 16px 20px 20px;
   background: var(--nv-bg);
   scroll-padding-inline: 20px;
@@ -18,6 +18,10 @@ html[data-ui="new"] .crm-app-shell:has(.crm-board-banner--new) .crm-kanban-rende
 }
 
 html[data-ui="new"] .crm-kanban-column--new {
+  width: 258px;
+  min-width: 258px;
+  max-width: 258px;
+  flex: 0 0 258px;
   overflow: hidden;
   border: 1px solid var(--nv-line);
   border-radius: var(--nv-r-2);
@@ -292,10 +296,11 @@ html[data-ui="new"] .crm-kanban-column--new-folded {
   width: 44px;
   min-width: 44px;
   max-width: 44px;
-  flex-basis: 44px;
+  flex: 0 0 44px;
   align-items: center;
   overflow: hidden;
   border: 1px solid var(--nv-line);
+  border-top: 3px solid var(--crm-stage-color);
   border-radius: 11px;
   background: var(--nv-surface-2);
   color: var(--nv-ink-2);
@@ -321,11 +326,16 @@ html[data-ui="new"] .crm-kanban-column__folded-name {
 }
 
 html[data-ui="new"] .crm-kanban-stage-creator {
-  padding: 8px 0;
+  width: 258px;
+  min-width: 258px;
+  max-width: 258px;
+  flex: 0 0 258px;
+  padding: 8px 2px;
 }
 
 html[data-ui="new"] .crm-kanban-stage-creator__button {
   display: flex;
+  width: 100%;
   min-height: 38px;
   align-items: center;
   gap: 8px;
@@ -389,6 +399,7 @@ html[data-ui="new"] .crm-lead-card__drag--new:focus-visible {
 
 html[data-ui="new"] .crm-lead-card--new {
   position: relative;
+  width: 100%;
   min-height: 112px;
   border: 1px solid var(--nv-line);
   border-radius: 12px;
@@ -411,6 +422,7 @@ html[data-ui="new"] .crm-lead-card__drag--new:hover .crm-lead-card--new {
 }
 
 html[data-ui="new"] .crm-lead-card--overlay {
+  width: 100%;
   border-color: var(--nv-accent);
   box-shadow: var(--nv-shadow-lg);
 }
@@ -973,8 +985,30 @@ html[data-ui="new"] .crm-quick-create--new .nv-button {
 
 @media (max-width: 680px) {
   html[data-ui="new"] .crm-kanban-renderer {
-    gap: 11px;
+    gap: 10px;
     padding: 12px 12px 16px;
+  }
+
+  html[data-ui="new"] .crm-kanban-column--new-folded {
+    width: 258px;
+    min-width: 258px;
+    max-width: 258px;
+    flex: 0 0 258px;
+    height: auto;
+    min-height: 0;
+    align-self: flex-start;
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-top: 1px solid var(--nv-line);
+    border-left: 3px solid var(--crm-stage-color);
+  }
+
+  html[data-ui="new"] .crm-kanban-column__folded-name {
+    margin-top: 0;
+    transform: none;
+    rotate: none;
+    writing-mode: horizontal-tb;
   }
 
   html[data-ui="new"] .crm-board-banner--new {

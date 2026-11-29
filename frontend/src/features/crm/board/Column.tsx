@@ -2,7 +2,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { MoreHorizontal } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type CSSProperties } from "react";
 
 import { ApiError } from "@/shared/api/client";
 import { KANBAN_PAGE_SIZE, useDeleteStage, useUpdateStage } from "@/shared/api/hooks";
@@ -85,12 +85,17 @@ export function Column({
         onClick={onFold}
         {...stageDragAttributes}
         {...stageDragListeners}
-        className={`crm-kanban-column crm-kanban-column--folded flex h-full w-10 shrink-0 cursor-grab flex-col items-center bg-odoo-board-canvas py-3 active:cursor-grabbing${newView ? " crm-kanban-column--new-folded" : ""}${isOver ? " is-drag-over" : ""}`}
-        style={{
-          borderTop: `3px solid ${color}`,
-          transform: CSS.Translate.toString(stageTransform),
-          transition: stageTransition,
-        }}
+        data-testid={newView ? `kanban-column-${stage.id}` : undefined}
+        className={`crm-kanban-column crm-kanban-column--folded flex h-full ${
+          newView ? "crm-kanban-column--new-folded" : "w-10"
+        } shrink-0 cursor-grab flex-col items-center bg-odoo-board-canvas py-3 active:cursor-grabbing${isOver ? " is-drag-over" : ""}`}
+        style={
+          {
+            ...(newView ? { "--crm-stage-color": color } : { borderTop: `3px solid ${color}` }),
+            transform: CSS.Translate.toString(stageTransform),
+            transition: stageTransition,
+          } as CSSProperties
+        }
       >
         <span className="crm-kanban-column__folded-name mt-8 origin-center rotate-180 text-[12px] font-semibold tracking-wide text-odoo-text [writing-mode:vertical-rl]">
           {stage.name} ({leadCount})
@@ -110,9 +115,11 @@ export function Column({
         transform: CSS.Translate.toString(stageTransform),
         transition: stageTransition,
       }}
-      className={`crm-kanban-column flex h-full w-[var(--odoo-kanban-group-width)] shrink-0 snap-center flex-col transition-colors duration-200 ${
+      className={`crm-kanban-column flex h-full ${
+        newView ? "crm-kanban-column--new" : "w-[var(--odoo-kanban-group-width)]"
+      } shrink-0 snap-center flex-col transition-colors duration-200 ${
         isOver ? "bg-odoo-drop crm-kanban-column--over" : "bg-odoo-board-canvas"
-      } ${isStageDragging ? "opacity-40" : ""}${newView ? " crm-kanban-column--new" : ""}`}
+      } ${isStageDragging ? "opacity-40" : ""}`}
     >
       <div
         className={`crm-kanban-stage-header shrink-0 bg-odoo-board-canvas px-[var(--odoo-kanban-group-padding-x)] py-2${newView ? " crm-kanban-stage-header--new" : ""}`}

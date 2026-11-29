@@ -107,7 +107,7 @@ export function LeadCard({
     <div
       className={`crm-lead-card${newView ? " crm-lead-card--new" : ""}${newView && isOverlay ? " crm-lead-card--overlay" : ""} overflow-hidden bg-odoo-board-card px-3 py-2 ${
         isOverlay
-          ? "w-[var(--odoo-kanban-record-current-width)] -rotate-[3deg] scale-[1.02] cursor-grabbing border border-odoo-primary shadow-2xl transition-transform"
+          ? `${newView ? "" : "w-[var(--odoo-kanban-record-current-width)]"} -rotate-[3deg] scale-[1.02] cursor-grabbing border border-odoo-primary shadow-2xl transition-transform`
           : isDragging
             ? "cursor-grabbing opacity-40 transition-opacity duration-150"
             : "cursor-grab transition-colors duration-150 hover:bg-odoo-board-card-hover"
@@ -152,7 +152,9 @@ export function LeadCard({
       style={style}
       {...attributes}
       {...listeners}
-      className={`crm-lead-card__drag group relative mx-[var(--odoo-kanban-group-padding-x)] mb-px touch-none${newView ? " crm-lead-card__drag--new" : ""}`}
+      className={`crm-lead-card__drag group relative ${
+        newView ? "crm-lead-card__drag--new" : "mx-[var(--odoo-kanban-group-padding-x)]"
+      } mb-px touch-none`}
       aria-label={`Переместить ${lead.name}`}
     >
       {!newView && !isDragging && (
