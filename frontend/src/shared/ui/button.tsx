@@ -3,14 +3,17 @@ import type { ButtonHTMLAttributes } from "react";
 
 type Variant = "primary" | "secondary" | "danger" | "ghost" | "success" | "info";
 type ButtonState = "idle" | "pending" | "error";
+type ButtonSize = "sm" | "md" | "lg" | "icon" | "pager";
 
 export function Button({
   className,
   variant = "primary",
+  size = "md",
   state = "idle",
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "size"> & {
   variant?: Variant;
+  size?: ButtonSize;
   /** Только внешний вид; выполнение действия и блокировку по-прежнему задаёт вызывающий экран. */
   state?: ButtonState;
 }) {
@@ -25,6 +28,7 @@ export function Button({
   return (
     <button
       data-nv-variant={variant}
+      data-nv-size={size}
       data-nv-state={state === "idle" ? undefined : state}
       aria-busy={state === "pending" ? true : undefined}
       className={cn(

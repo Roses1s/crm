@@ -3,7 +3,7 @@ import type { HTMLAttributes, ReactNode, TableHTMLAttributes } from "react";
 import { cn } from "@/shared/lib/cn";
 
 export type NewViewTone = "neutral" | "success" | "warning" | "danger" | "info";
-export type NewViewAvatarSize = "sm" | "md" | "lg" | "xl";
+export type NewViewAvatarSize = "xs" | "sm" | "md" | "lg" | "xl" | "table" | "context";
 
 export function NewViewTable({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
   return <table className={cn("nv-table", className)} {...props} />;

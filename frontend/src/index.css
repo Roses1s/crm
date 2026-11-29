@@ -527,8 +527,9 @@
   --nv-font-ui: "Inter Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --nv-font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
-  --nv-sidebar-w: 248px;
-  --nv-topbar-h: 76px;
+  /* Токены макета; текущий каркас CRM в этом задании ими не переоформляется. */
+  --nv-sidebar-w: 228px;
+  --nv-topbar-h: 64px;
   --nv-row-h: 52px;
   --nv-pad-page: 20px;
 
@@ -581,6 +582,8 @@ html[data-ui="new"] body {
   background: var(--nv-bg);
   color: var(--nv-ink);
   font-family: var(--nv-font-ui);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 html[data-ui="new"] .mono,
@@ -606,17 +609,18 @@ html[data-ui="new"] :focus-visible {
 /* Общая кнопка: состояния и варианты меняются только при явном выборе вида. */
 html[data-ui="new"] .nv-button {
   display: inline-flex;
-  min-height: 40px;
+  height: 34px;
+  min-height: 34px;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 0 16px;
+  padding: 0 13px;
   border: 1px solid var(--nv-line);
   border-radius: var(--nv-r-pill);
   background: var(--nv-surface);
   color: var(--nv-ink);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -627,6 +631,34 @@ html[data-ui="new"] .nv-button {
     border-color 140ms var(--nv-ease),
     box-shadow 140ms var(--nv-ease),
     transform 140ms var(--nv-ease);
+}
+
+html[data-ui="new"] .nv-button[data-nv-size="sm"] {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+html[data-ui="new"] .nv-button[data-nv-size="lg"] {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 22px;
+  font-size: 13px;
+}
+
+html[data-ui="new"] .nv-button[data-nv-size="icon"] {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+
+html[data-ui="new"] .nv-button[data-nv-size="pager"] {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
 }
 
 html[data-ui="new"] .nv-button:hover:not(:disabled) {
@@ -715,20 +747,21 @@ html[data-ui="new"] .nv-field__label {
 
 html[data-ui="new"] .nv-field__value {
   color: var(--nv-ink);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 html[data-ui="new"] .nv-input {
   width: 100%;
-  min-height: 42px;
+  height: 38px;
+  min-height: 38px;
   padding: 0 13px;
   border: 1px solid var(--nv-line);
   border-radius: 12px;
   background: var(--nv-surface);
   color: var(--nv-ink);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   transition:
     border-color 140ms var(--nv-ease),
     box-shadow 140ms var(--nv-ease);
@@ -756,30 +789,34 @@ html[data-ui="new"] .nv-input:disabled {
 html[data-ui="new"] .nv-tag {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
   max-width: 100%;
   border-radius: var(--nv-r-pill);
-  font-size: 11px;
   font-weight: 550;
-  line-height: 16px;
   white-space: nowrap;
 }
 
+/* Размеры tag-chip из record.css — не общий .tag из ui.css. */
 html[data-ui="new"] .nv-tag[data-size="sm"] {
-  padding: 2px 8px;
+  padding: 1px 7px;
+  font-size: 10px;
+  line-height: 14px;
 }
 
 html[data-ui="new"] .nv-tag[data-size="md"] {
-  padding: 3px 10px;
+  gap: 3px;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 html[data-ui="new"] .nv-badge {
   display: inline-flex;
-  min-height: 22px;
+  height: 20px;
   align-items: center;
-  padding: 0 9px;
+  padding: 0 7px;
   border-radius: 7px;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 650;
   letter-spacing: 0.01em;
   line-height: 1.3;
@@ -823,12 +860,12 @@ html[data-ui="new"] .nv-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 46px;
-  padding: 0 18px;
+  height: 38px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--nv-line);
   background: var(--nv-surface-2);
   color: var(--nv-ink-3);
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 650;
   letter-spacing: 0.07em;
   text-align: left;
@@ -837,8 +874,8 @@ html[data-ui="new"] .nv-table th {
 }
 
 html[data-ui="new"] .nv-table td {
-  height: var(--nv-row-h);
-  padding: 10px 18px;
+  height: 54px;
+  padding: 7px 14px;
   border-bottom: 1px solid var(--nv-line);
   vertical-align: middle;
 }
@@ -869,27 +906,48 @@ html[data-ui="new"] .nv-avatar {
   line-height: 1;
 }
 
+/* compact.css: sm 22, основной размер 26, lg 36, xl 48. */
+html[data-ui="new"] .nv-avatar--xs {
+  width: 20px;
+  height: 20px;
+  font-size: 8px;
+}
+
 html[data-ui="new"] .nv-avatar--sm {
-  width: 24px;
-  height: 24px;
-  font-size: 9px;
+  width: 22px;
+  height: 22px;
+  font-size: 8.5px;
 }
 
 html[data-ui="new"] .nv-avatar--md {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
+  font-size: 9.5px;
 }
 
 html[data-ui="new"] .nv-avatar--lg {
-  width: 42px;
-  height: 42px;
-  font-size: 13px;
+  width: 36px;
+  height: 36px;
+  font-size: 11.5px;
 }
 
 html[data-ui="new"] .nv-avatar--xl {
-  width: 56px;
-  height: 56px;
-  font-size: 17px;
+  width: 48px;
+  height: 48px;
+  font-size: 14px;
+}
+
+/* record.css: аватар продавца в таблице — 22px, выбор/плашка — 24px. */
+html[data-ui="new"] .nv-avatar--table {
+  width: 22px;
+  height: 22px;
+  font-size: 9px;
+}
+
+html[data-ui="new"] .nv-avatar--context {
+  width: 24px;
+  height: 24px;
+  font-size: 9.5px;
 }
 
 html[data-ui="new"] .nv-skeleton {
@@ -954,11 +1012,15 @@ html[data-ui="new"] .nv-empty__action {
 }
 
 html[data-ui="new"] .nv-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   border: 1px solid transparent;
-  border-radius: var(--nv-r-2);
-  padding: 10px 13px;
-  font-size: 13px;
-  line-height: 1.5;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 
 html[data-ui="new"] .nv-alert--neutral {
@@ -991,35 +1053,90 @@ html[data-ui="new"] .nv-alert--info {
   color: var(--nv-info);
 }
 
-/* Модалка и уведомление получают оформление, их существующая логика сохранена. */
+/* Модалка и уведомление получают размеры итогового компактного каскада. */
 html[data-ui="new"] .nv-modal-backdrop {
+  padding: 24px;
   background: color-mix(in srgb, var(--nv-ink) 42%, transparent);
   backdrop-filter: blur(4px);
 }
 
 html[data-ui="new"] .nv-modal-panel {
+  width: 100%;
+  max-width: 480px;
   border: 1px solid var(--nv-line);
   border-radius: var(--nv-r-3);
   background: var(--nv-surface);
   box-shadow: var(--nv-shadow-lg);
 }
 
+html[data-ui="new"] .nv-toast-stack {
+  top: auto;
+  right: var(--nv-pad-page);
+  bottom: 20px;
+  left: auto;
+  z-index: 95;
+}
+
 html[data-ui="new"] .nv-toast {
+  display: flex;
+  width: min(360px, calc(100vw - 28px));
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
   border: 1px solid var(--nv-line);
-  border-radius: var(--nv-r-2);
+  border-radius: 12px;
   background: var(--nv-surface);
   color: var(--nv-ink);
-  box-shadow: var(--nv-shadow-md);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  box-shadow: var(--nv-shadow-lg);
 }
 
 html[data-ui="new"] .nv-toast svg {
+  box-sizing: border-box;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 7px;
+  background: var(--nv-money-soft);
   color: var(--nv-money);
+}
+
+@media (max-width: 900px) {
+  html[data-ui="new"] {
+    --nv-pad-page: 14px;
+  }
+}
+
+@media (max-width: 680px) {
+  html[data-ui="new"] .nv-modal-backdrop {
+    align-items: flex-end;
+    padding: 10px;
+  }
+
+  html[data-ui="new"] .nv-modal-panel {
+    max-width: 100%;
+    border-radius: var(--nv-r-3) var(--nv-r-3) 0 0;
+  }
+
+  html[data-ui="new"] .nv-toast-stack {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+  }
+
+  html[data-ui="new"] .nv-toast {
+    width: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html[data-ui="new"] .nv-button,
   html[data-ui="new"] .nv-table tbody tr,
-  html[data-ui="new"] .nv-skeleton {
+  html[data-ui="new"] .nv-skeleton,
+  html[data-ui="new"] .nv-toast {
     animation: none;
     transition: none;
   }

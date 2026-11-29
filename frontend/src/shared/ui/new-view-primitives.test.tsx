@@ -17,6 +17,10 @@ describe("основные компоненты нового вида", () => {
     render(
       <>
         <Button>Обычная</Button>
+        <Button size="sm">Компактная</Button>
+        <Button size="lg">Крупная</Button>
+        <Button size="icon" aria-label="Иконка" />
+        <Button size="pager" aria-label="Листалка" />
         <Button state="pending" disabled>
           Сохраняется
         </Button>
@@ -27,6 +31,17 @@ describe("основные компоненты нового вида", () => {
     );
 
     expect(screen.getByRole("button", { name: "Обычная" })).toHaveClass("nv-button");
+    expect(screen.getByRole("button", { name: "Обычная" })).toHaveAttribute("data-nv-size", "md");
+    expect(screen.getByRole("button", { name: "Компактная" })).toHaveAttribute(
+      "data-nv-size",
+      "sm",
+    );
+    expect(screen.getByRole("button", { name: "Крупная" })).toHaveAttribute("data-nv-size", "lg");
+    expect(screen.getByRole("button", { name: "Иконка" })).toHaveAttribute("data-nv-size", "icon");
+    expect(screen.getByRole("button", { name: "Листалка" })).toHaveAttribute(
+      "data-nv-size",
+      "pager",
+    );
     expect(screen.getByRole("button", { name: "Сохраняется" })).toHaveAttribute(
       "aria-busy",
       "true",
@@ -83,14 +98,20 @@ describe("основные компоненты нового вида", () => {
       <>
         <NewViewAvatar initials="ИИ" />
         <NewViewAvatar initials="АИ" size="sm" aria-label="Анна Иванова" />
+        <NewViewAvatar initials="ПИ" size="xs" />
+        <NewViewAvatar initials="ТП" size="table" />
+        <NewViewAvatar initials="КИ" size="context" />
       </>,
     );
 
     const avatars = container.querySelectorAll(".nv-avatar");
-    expect(avatars).toHaveLength(2);
+    expect(avatars).toHaveLength(5);
     expect(avatars[0]).toHaveClass("nv-avatar--md");
     expect(avatars[0]).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByRole("img", { name: "Анна Иванова" })).toHaveClass("nv-avatar--sm");
+    expect(avatars[2]).toHaveClass("nv-avatar--xs");
+    expect(avatars[3]).toHaveClass("nv-avatar--table");
+    expect(avatars[4]).toHaveClass("nv-avatar--context");
   });
 
   it("метка применяет смысловой тон", () => {

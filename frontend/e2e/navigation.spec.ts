@@ -1,7 +1,26 @@
 import { expect, test, type Page } from "@playwright/test";
 
+type UiView = "old" | "new";
+const UI_VIEWS: readonly UiView[] = ["old", "new"];
+const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 const EMAIL = "playwright@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
+
+async function selectUiView(page: Page, view: UiView) {
+  // Сначала задаём предпочтение на origin приложения, до входа и монтирования Navbar.
+  await page.goto("/login");
+  await page.evaluate(({ key, selectedView }) => window.localStorage.setItem(key, selectedView), {
+    key: UI_VIEW_STORAGE_KEY,
+    selectedView: view,
+  });
+}
+
+async function expectUiView(page: Page, view: UiView) {
+  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+  await expect
+    .poll(() => page.evaluate((key) => window.localStorage.getItem(key), UI_VIEW_STORAGE_KEY))
+    .toBe(view);
+}
 
 async function fillCredentials(page: Page) {
   await page.getByLabel("Email").fill(EMAIL);
@@ -9,39 +28,82 @@ async function fillCredentials(page: Page) {
   await page.getByRole("button", { name: "Войти" }).click();
 }
 
-async function signIn(page: Page) {
+async function signIn(page: Page, view: UiView) {
   await page.goto("/login");
   await fillCredentials(page);
   await expect(page).toHaveURL(/\/$/);
+  await expectUiView(page, view);
 }
 
-test("защищённый адрес после входа возвращает на исходный маршрут", async ({ page }) => {
-  await page.goto("/crm");
-  await expect(page).toHaveURL(/\/login$/);
+for (const view of UI_VIEWS) {
+  test.describe(`Навигация в режиме «${view}»`, () => {
+    test.beforeEach(async ({ page }) => {
+      await selectUiView(page, view);
+    });
 
-  // Не открываем /login повторно: LoginPage должна сохранить location.state.from.
-  await fillCredentials(page);
+    test("защищённый адрес после входа возвращает на исходный маршрут", async ({ page }) => {
+      await page.goto("/crm");
+      await expect(page).toHaveURL(/\/login$/);
 
-  await expect(page).toHaveURL(/\/crm$/);
-  // На первой странице канбана 20 лидов; 001 загружается отдельной страницей.
-  await expect(
-    page.getByTestId("kanban-column-1").getByRole("heading", {
-      name: /^Тестовый клиент 021/,
-    }),
-  ).toBeVisible();
-});
+      // Не открываем /login повторно: LoginPage должна сохранить location.state.from.
+      await fillCredentials(page);
 
-test("лаунчер, вложенный маршрут /admin и неизвестный адрес", async ({ page }) => {
-  await signIn(page);
-  await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Администрирование/ })).toBeVisible();
+      await expect(page).toHaveURL(/\/crm$/);
+      await expectUiView(page, view);
+      // На первой странице канбана 20 лидов; 001 загружается отдельной страницей.
+      await expect(
+        page.getByTestId("kanban-column-1").getByRole("heading", {
+          name: /^Тестовый клиент 021/,
+        }),
+      ).toBeVisible();
+    });
 
-  // У /admin нет собственной страницы: корневой маршрут должен открыть users.
-  await page.goto("/admin");
-  await expect(page).toHaveURL(/\/admin\/users$/);
-  await expect(page.getByRole("heading", { name: "Пользователи" })).toBeVisible();
+    test("лаунчер, вложенный маршрут /admin и неизвестный адрес", async ({ page }) => {
+      await signIn(page, view);
+      await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Администрирование/ })).toBeVisible();
 
-  await page.goto("/this-route-does-not-exist");
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
+      // У /admin нет собственной страницы: корневой маршрут должен открыть users.
+      await page.goto("/admin");
+      await expect(page).toHaveURL(/\/admin\/users$/);
+      await expectUiView(page, view);
+      await expect(page.getByRole("heading", { name: "Пользователи" })).toBeVisible();
+
+      await page.goto("/this-route-does-not-exist");
+      await expect(page).toHaveURL(/\/$/);
+      await expectUiView(page, view);
+      await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
+    });
+  });
+}
+
+test("переключение вида не теряет черновик новой карточки и сохраняет защиту перехода", async ({
+  page,
+}) => {
+  await selectUiView(page, "old");
+  await signIn(page, "old");
+  await page.goto("/crm/leads/new");
+  await expectUiView(page, "old");
+
+  const draft = "Черновик остаётся после переключения вида";
+  const name = page.getByRole("textbox", { name: "Название лида" });
+  await name.fill(draft);
+
+  await page.getByRole("button", { name: "Меню профиля" }).click();
+  await page.getByRole("switch", { name: "Новый вид" }).click();
+  await expectUiView(page, "new");
+  await expect(name).toHaveValue(draft);
+
+  await page
+    .getByRole("navigation", { name: "Хлебные крошки" })
+    .getByRole("link", { name: "Лиды" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Несохранённые изменения" });
+  await expect(dialog).toBeVisible();
+  await expect(name).toHaveValue(draft);
+  await dialog.getByRole("button", { name: "Остаться" }).click();
+
+  await expect(page).toHaveURL(/\/crm\/leads\/new$/);
+  await expect(name).toHaveValue(draft);
+  await expectUiView(page, "new");
 });
