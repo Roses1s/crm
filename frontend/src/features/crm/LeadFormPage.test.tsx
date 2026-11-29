@@ -64,6 +64,8 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.removeItem("crm.ui.1.v1");
+  document.documentElement.removeAttribute("data-ui");
 });
 
 function commonRoutes(me = ME, lead = LEAD) {
@@ -184,4 +186,24 @@ it("предупреждает об уходе с новой карточки, �
   await user.click(screen.getByRole("link", { name: "Лиды" }));
 
   expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+});
+
+it("смена вида сохраняет черновик лида и прежнюю защиту от ухода со страницы", async () => {
+  setAccessToken("токен");
+  server = startFakeApi([...commonRoutes(), { path: "/crm/customers/by-inn", response: [] }]);
+
+  const user = userEvent.setup();
+  renderLead("10");
+
+  const company = await screen.findByRole("textbox", { name: "Компания" });
+  await user.type(company, " Черновик");
+  await user.click(screen.getByRole("button", { name: "Меню профиля" }));
+  await user.click(screen.getByRole("switch", { name: "Новый вид" }));
+
+  expect(company).toHaveValue("ООО Ромашка Черновик");
+  expect(document.documentElement).toHaveAttribute("data-ui", "new");
+  await user.click(screen.getAllByRole("link", { name: "Лиды" })[0]!);
+
+  expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+  expect(company).toHaveValue("ООО Ромашка Черновик");
 });

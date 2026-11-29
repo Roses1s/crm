@@ -28,7 +28,8 @@ export function TagChip({
     <span
       title={name}
       style={style}
-      className={`inline-flex max-w-full items-center gap-1 rounded-full font-normal ${SIZE_CLS[size]}`}
+      data-size={size}
+      className={`nv-tag inline-flex max-w-full items-center gap-1 rounded-full font-normal ${SIZE_CLS[size]}`}
     >
       <span className={`truncate ${maxWidthClassName}`}>{name}</span>
       {children}

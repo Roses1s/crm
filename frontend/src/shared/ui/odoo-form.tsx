@@ -65,7 +65,11 @@ export function FormAlert({
     warning: "border-odoo-warning/30 bg-odoo-warning/10 text-odoo-warning",
   };
   return (
-    <div role="alert" className={`mb-2 rounded-[4px] border px-3 py-2 text-[13px] ${tones[tone]}`}>
+    <div
+      role="alert"
+      data-tone={tone}
+      className={`nv-alert nv-alert--${tone} mb-2 rounded-[4px] border px-3 py-2 text-[13px] ${tones[tone]}`}
+    >
       {children}
     </div>
   );
@@ -321,7 +325,7 @@ export function Field({
     <>
       <label
         htmlFor={htmlFor}
-        className={`pr-2 pt-[3px] text-[13px] font-medium leading-[19px] text-odoo-text-muted ${
+        className={`nv-field__label pr-2 pt-[3px] text-[13px] font-medium leading-[19px] text-odoo-text-muted ${
           muted ? "opacity-[0.66]" : ""
         }`}
       >
@@ -336,7 +340,9 @@ export function Field({
           </sup>
         )}
       </label>
-      <div className="min-w-0 text-[13px] leading-[19px] text-odoo-text">{children}</div>
+      <div className="nv-field__value min-w-0 text-[13px] leading-[19px] text-odoo-text">
+        {children}
+      </div>
     </>
   );
 }
@@ -347,7 +353,7 @@ export function OdooInput({ className = "", ...props }: InputHTMLAttributes<HTML
   return (
     <input
       {...props}
-      className={`w-full rounded-[3px] border border-transparent bg-transparent px-1 py-[2px] text-[13px] leading-[19px] text-odoo-text outline-none transition-colors placeholder:text-odoo-text-light hover:border-odoo-border focus:border-odoo-focus/40 ${className}`}
+      className={`nv-input w-full rounded-[3px] border border-transparent bg-transparent px-1 py-[2px] text-[13px] leading-[19px] text-odoo-text outline-none transition-colors placeholder:text-odoo-text-light hover:border-odoo-border focus:border-odoo-focus/40 ${className}`}
     />
   );
 }

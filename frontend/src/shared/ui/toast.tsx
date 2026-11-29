@@ -33,7 +33,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             role="status"
-            className="pointer-events-auto flex items-center gap-2 rounded-[4px] bg-odoo-tag-green-bg px-3 py-2 text-[13px] font-medium text-odoo-tag-green-text shadow-lg [animation:toast-in_0.18s_ease-out]"
+            className="nv-toast pointer-events-auto flex items-center gap-2 rounded-[4px] bg-odoo-tag-green-bg px-3 py-2 text-[13px] font-medium text-odoo-tag-green-text shadow-lg [animation:toast-in_0.18s_ease-out]"
           >
             <Check className="h-4 w-4" />
             {item.message}

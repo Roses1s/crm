@@ -82,6 +82,49 @@
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
+
+  /* Отдельные утилиты нового вида: старые --odoo-* и --radius не меняются. */
+  --color-nv-bg: var(--nv-bg);
+  --color-nv-bg-2: var(--nv-bg-2);
+  --color-nv-surface: var(--nv-surface);
+  --color-nv-surface-2: var(--nv-surface-2);
+  --color-nv-surface-3: var(--nv-surface-3);
+  --color-nv-surface-hover: var(--nv-surface-hover);
+  --color-nv-ink: var(--nv-ink);
+  --color-nv-ink-2: var(--nv-ink-2);
+  --color-nv-ink-3: var(--nv-ink-3);
+  --color-nv-ink-4: var(--nv-ink-4);
+  --color-nv-line: var(--nv-line);
+  --color-nv-line-strong: var(--nv-line-strong);
+  --color-nv-accent: var(--nv-accent);
+  --color-nv-accent-hover: var(--nv-accent-hover);
+  --color-nv-accent-soft: var(--nv-accent-soft);
+  --color-nv-accent-ink: var(--nv-accent-ink);
+  --color-nv-money: var(--nv-money);
+  --color-nv-money-soft: var(--nv-money-soft);
+  --color-nv-warn: var(--nv-warn);
+  --color-nv-warn-soft: var(--nv-warn-soft);
+  --color-nv-danger: var(--nv-danger);
+  --color-nv-danger-soft: var(--nv-danger-soft);
+  --color-nv-info: var(--nv-info);
+  --color-nv-info-soft: var(--nv-info-soft);
+  --color-nv-stage-1: var(--nv-stage-1);
+  --color-nv-stage-2: var(--nv-stage-2);
+  --color-nv-stage-3: var(--nv-stage-3);
+  --color-nv-stage-4: var(--nv-stage-4);
+  --color-nv-stage-5: var(--nv-stage-5);
+  --color-nv-stage-6: var(--nv-stage-6);
+  --font-nv-ui: var(--nv-font-ui);
+  --font-nv-mono: var(--nv-font-mono);
+  --radius-nv-1: var(--nv-r-1);
+  --radius-nv-2: var(--nv-r-2);
+  --radius-nv-3: var(--nv-r-3);
+  --radius-nv-pill: var(--nv-r-pill);
+  --shadow-nv-xs: var(--nv-shadow-xs);
+  --shadow-nv-sm: var(--nv-shadow-sm);
+  --shadow-nv-md: var(--nv-shadow-md);
+  --shadow-nv-lg: var(--nv-shadow-lg);
+  --shadow-nv-accent: var(--nv-shadow-accent);
 }
 
 /*
@@ -432,5 +475,552 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/*
+ * Основа нового вида. Все значения и компоненты изолированы признаком
+ * data-ui="new"; без него старые переменные, селекторы и шрифт не меняются.
+ */
+:root[data-ui="new"] {
+  --nv-bg: #f7f6fb;
+  --nv-bg-2: #f1eefb;
+  --nv-surface: #ffffff;
+  --nv-surface-2: #fbfafe;
+  --nv-surface-3: #f4f2fb;
+  --nv-surface-hover: #f7f5fd;
+
+  --nv-ink: #17162c;
+  --nv-ink-2: #6e6b85;
+  --nv-ink-3: #a3a0b5;
+  --nv-ink-4: #c2bfd1;
+
+  --nv-line: #eceaf4;
+  --nv-line-strong: #ddd8ee;
+
+  --nv-accent: #6c5ce7;
+  --nv-accent-hover: #5b4bd6;
+  --nv-accent-soft: #f1eefe;
+  --nv-accent-ink: #5b4bd6;
+  --nv-grad: linear-gradient(135deg, #7c5cfc 0%, #a78bfa 100%);
+
+  --nv-money: #12a87a;
+  --nv-money-soft: #e7f7f1;
+  --nv-warn: #d97706;
+  --nv-warn-soft: #fff3e0;
+  --nv-danger: #e5484d;
+  --nv-danger-soft: #ffe9ec;
+  --nv-info: #3b82f6;
+  --nv-info-soft: #e8f1ff;
+
+  --nv-stage-1: #3b82f6;
+  --nv-stage-2: #f59e0b;
+  --nv-stage-3: #8b5cf6;
+  --nv-stage-4: #10b981;
+  --nv-stage-5: #14b8a6;
+  --nv-stage-6: #e5484d;
+
+  --nv-r-1: 10px;
+  --nv-r-2: 14px;
+  --nv-r-3: 18px;
+  --nv-r-pill: 999px;
+  --nv-font-ui: "Inter Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --nv-font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Consolas, monospace;
+
+  --nv-sidebar-w: 248px;
+  --nv-topbar-h: 76px;
+  --nv-row-h: 52px;
+  --nv-pad-page: 20px;
+
+  --nv-shadow-xs: 0 1px 2px rgba(23, 15, 60, 0.04);
+  --nv-shadow-sm: 0 1px 3px rgba(23, 15, 60, 0.05), 0 6px 16px -12px rgba(23, 15, 60, 0.18);
+  --nv-shadow-md: 0 8px 24px -12px rgba(23, 15, 60, 0.18);
+  --nv-shadow-lg: 0 24px 56px -20px rgba(23, 15, 60, 0.32);
+  --nv-shadow-accent: 0 10px 22px -10px rgba(108, 92, 231, 0.65);
+  --nv-ease: cubic-bezier(0.22, 0.8, 0.28, 1);
+}
+
+:root.dark[data-ui="new"] {
+  --nv-bg: #0f1017;
+  --nv-bg-2: #131322;
+  --nv-surface: #171923;
+  --nv-surface-2: #1b1d2a;
+  --nv-surface-3: #212433;
+  --nv-surface-hover: #1e2130;
+
+  --nv-ink: #eeecf8;
+  --nv-ink-2: #a8a4be;
+  --nv-ink-3: #7a7692;
+  --nv-ink-4: #5b5872;
+
+  --nv-line: #262a3b;
+  --nv-line-strong: #333850;
+
+  --nv-accent: #8b7cff;
+  --nv-accent-hover: #a191ff;
+  --nv-accent-soft: #211d3d;
+  --nv-accent-ink: #b2a5ff;
+
+  --nv-money: #34d399;
+  --nv-money-soft: #10241d;
+  --nv-warn: #f0b45b;
+  --nv-warn-soft: #2a2213;
+  --nv-danger: #ff7b81;
+  --nv-danger-soft: #2b161c;
+  --nv-info: #7aa7ff;
+  --nv-info-soft: #16203a;
+
+  --nv-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --nv-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --nv-shadow-md: 0 10px 26px -14px rgba(0, 0, 0, 0.8);
+  --nv-shadow-lg: 0 26px 60px -24px rgba(0, 0, 0, 0.9);
+  --nv-shadow-accent: 0 10px 24px -10px rgba(139, 124, 255, 0.5);
+}
+
+html[data-ui="new"] body {
+  background: var(--nv-bg);
+  color: var(--nv-ink);
+  font-family: var(--nv-font-ui);
+}
+
+html[data-ui="new"] .mono,
+html[data-ui="new"] kbd,
+html[data-ui="new"] code {
+  font-family: var(--nv-font-mono);
+}
+
+html[data-ui="new"] select option,
+html[data-ui="new"] select optgroup {
+  background-color: var(--nv-surface);
+  color: var(--nv-ink);
+}
+
+html[data-ui="new"] select option:disabled {
+  color: var(--nv-ink-3);
+}
+
+html[data-ui="new"] :focus-visible {
+  outline-color: var(--nv-accent);
+}
+
+/* Общая кнопка: состояния и варианты меняются только при явном выборе вида. */
+html[data-ui="new"] .nv-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  border: 1px solid var(--nv-line);
+  border-radius: var(--nv-r-pill);
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: var(--nv-shadow-xs);
+  transition:
+    background-color 140ms var(--nv-ease),
+    border-color 140ms var(--nv-ease),
+    box-shadow 140ms var(--nv-ease),
+    transform 140ms var(--nv-ease);
+}
+
+html[data-ui="new"] .nv-button:hover:not(:disabled) {
+  background: var(--nv-surface-hover);
+  border-color: var(--nv-line-strong);
+}
+
+html[data-ui="new"] .nv-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="primary"] {
+  border-color: transparent;
+  background: var(--nv-grad);
+  color: #fff;
+  box-shadow: var(--nv-shadow-accent);
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="primary"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--nv-grad);
+  filter: brightness(1.04);
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="secondary"] {
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="ghost"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--nv-ink-2);
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="ghost"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--nv-surface-3);
+  color: var(--nv-ink);
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="danger"],
+html[data-ui="new"] .nv-button[data-nv-state="error"] {
+  border-color: transparent;
+  background: var(--nv-danger-soft);
+  color: var(--nv-danger);
+  box-shadow: none;
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="success"] {
+  border-color: transparent;
+  background: var(--nv-money-soft);
+  color: var(--nv-money);
+  box-shadow: none;
+}
+
+html[data-ui="new"] .nv-button[data-nv-variant="info"] {
+  border-color: transparent;
+  background: var(--nv-info-soft);
+  color: var(--nv-info);
+  box-shadow: none;
+}
+
+html[data-ui="new"] .nv-button[data-nv-state="pending"] {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+html[data-ui="new"] .nv-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+}
+
+/* Поля и подписи, которые можно включать без замены логики формы. */
+html[data-ui="new"] .nv-field__label {
+  padding-top: 0;
+  color: var(--nv-ink-3);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+html[data-ui="new"] .nv-field__value {
+  color: var(--nv-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+html[data-ui="new"] .nv-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--nv-line);
+  border-radius: 12px;
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+  font-family: inherit;
+  font-size: 13px;
+  transition:
+    border-color 140ms var(--nv-ease),
+    box-shadow 140ms var(--nv-ease);
+}
+
+html[data-ui="new"] .nv-input::placeholder {
+  color: var(--nv-ink-4);
+}
+
+html[data-ui="new"] .nv-input:hover:not(:disabled) {
+  border-color: var(--nv-line-strong);
+}
+
+html[data-ui="new"] .nv-input:focus {
+  border-color: var(--nv-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nv-accent) 16%, transparent);
+}
+
+html[data-ui="new"] .nv-input:disabled {
+  background: var(--nv-surface-2);
+  color: var(--nv-ink-3);
+  cursor: not-allowed;
+}
+
+html[data-ui="new"] .nv-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  border-radius: var(--nv-r-pill);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .nv-tag[data-size="sm"] {
+  padding: 2px 8px;
+}
+
+html[data-ui="new"] .nv-tag[data-size="md"] {
+  padding: 3px 10px;
+}
+
+html[data-ui="new"] .nv-badge {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .nv-badge--neutral {
+  background: var(--nv-surface-3);
+  color: var(--nv-ink-2);
+}
+
+html[data-ui="new"] .nv-badge--success {
+  background: var(--nv-money-soft);
+  color: var(--nv-money);
+}
+
+html[data-ui="new"] .nv-badge--warning {
+  background: var(--nv-warn-soft);
+  color: var(--nv-warn);
+}
+
+html[data-ui="new"] .nv-badge--danger {
+  background: var(--nv-danger-soft);
+  color: var(--nv-danger);
+}
+
+html[data-ui="new"] .nv-badge--info {
+  background: var(--nv-info-soft);
+  color: var(--nv-info);
+}
+
+/* Таблица доступна как самостоятельная основа; экраны в этом задании не меняются. */
+html[data-ui="new"] .nv-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--nv-ink);
+  font-size: 13px;
+}
+
+html[data-ui="new"] .nv-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 46px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--nv-line);
+  background: var(--nv-surface-2);
+  color: var(--nv-ink-3);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .nv-table td {
+  height: var(--nv-row-h);
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--nv-line);
+  vertical-align: middle;
+}
+
+html[data-ui="new"] .nv-table tbody tr {
+  transition: background-color 140ms var(--nv-ease);
+}
+
+html[data-ui="new"] .nv-table tbody tr:hover {
+  background: var(--nv-surface-2);
+}
+
+html[data-ui="new"] .nv-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+html[data-ui="new"] .nv-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #7563ea, #9e83f7);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+html[data-ui="new"] .nv-avatar--sm {
+  width: 24px;
+  height: 24px;
+  font-size: 9px;
+}
+
+html[data-ui="new"] .nv-avatar--md {
+  width: 30px;
+  height: 30px;
+}
+
+html[data-ui="new"] .nv-avatar--lg {
+  width: 42px;
+  height: 42px;
+  font-size: 13px;
+}
+
+html[data-ui="new"] .nv-avatar--xl {
+  width: 56px;
+  height: 56px;
+  font-size: 17px;
+}
+
+html[data-ui="new"] .nv-skeleton {
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--nv-surface-3) 25%,
+    var(--nv-surface-2) 37%,
+    var(--nv-surface-3) 63%
+  );
+  background-size: 400% 100%;
+  animation: nv-skeleton-shimmer 1.4s ease infinite;
+}
+
+@keyframes nv-skeleton-shimmer {
+  from {
+    background-position: 100% 50%;
+  }
+  to {
+    background-position: 0 50%;
+  }
+}
+
+html[data-ui="new"] .nv-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 52px 24px;
+  color: var(--nv-ink-3);
+  text-align: center;
+}
+
+html[data-ui="new"] .nv-empty__icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 2px;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent);
+}
+
+html[data-ui="new"] .nv-empty__title {
+  color: var(--nv-ink);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+html[data-ui="new"] .nv-empty__text {
+  max-width: 320px;
+  color: var(--nv-ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+html[data-ui="new"] .nv-empty__action {
+  margin-top: 4px;
+}
+
+html[data-ui="new"] .nv-alert {
+  border: 1px solid transparent;
+  border-radius: var(--nv-r-2);
+  padding: 10px 13px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+html[data-ui="new"] .nv-alert--neutral {
+  border-color: var(--nv-line);
+  background: var(--nv-surface-2);
+  color: var(--nv-ink-2);
+}
+
+html[data-ui="new"] .nv-alert--success {
+  border-color: color-mix(in srgb, var(--nv-money) 24%, transparent);
+  background: var(--nv-money-soft);
+  color: var(--nv-money);
+}
+
+html[data-ui="new"] .nv-alert--warning {
+  border-color: color-mix(in srgb, var(--nv-warn) 24%, transparent);
+  background: var(--nv-warn-soft);
+  color: var(--nv-warn);
+}
+
+html[data-ui="new"] .nv-alert--danger {
+  border-color: color-mix(in srgb, var(--nv-danger) 24%, transparent);
+  background: var(--nv-danger-soft);
+  color: var(--nv-danger);
+}
+
+html[data-ui="new"] .nv-alert--info {
+  border-color: color-mix(in srgb, var(--nv-info) 24%, transparent);
+  background: var(--nv-info-soft);
+  color: var(--nv-info);
+}
+
+/* Модалка и уведомление получают оформление, их существующая логика сохранена. */
+html[data-ui="new"] .nv-modal-backdrop {
+  background: color-mix(in srgb, var(--nv-ink) 42%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+html[data-ui="new"] .nv-modal-panel {
+  border: 1px solid var(--nv-line);
+  border-radius: var(--nv-r-3);
+  background: var(--nv-surface);
+  box-shadow: var(--nv-shadow-lg);
+}
+
+html[data-ui="new"] .nv-toast {
+  border: 1px solid var(--nv-line);
+  border-radius: var(--nv-r-2);
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+  box-shadow: var(--nv-shadow-md);
+}
+
+html[data-ui="new"] .nv-toast svg {
+  color: var(--nv-money);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="new"] .nv-button,
+  html[data-ui="new"] .nv-table tbody tr,
+  html[data-ui="new"] .nv-skeleton {
+    animation: none;
+    transition: none;
   }
 }

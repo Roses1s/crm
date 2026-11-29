@@ -33,6 +33,8 @@ it("модальное окно — настоящий диалог (Ф-04): с�
   const dialog = screen.getByRole("dialog");
   expect(dialog).toHaveAttribute("aria-modal", "true");
   expect(dialog).toHaveAttribute("aria-label", "Тестовое окно");
+  expect(dialog).toHaveClass("nv-modal-panel");
+  expect(dialog.parentElement).toHaveClass("nv-modal-backdrop");
 
   // Фокус сразу внутри окна, на первом интерактивном элементе.
   expect(screen.getByRole("button", { name: "Первый" })).toHaveFocus();

@@ -78,7 +78,7 @@ export function Modal({
 
   return (
     <div
-      className={`fixed inset-0 ${zClassName} flex items-center justify-center bg-odoo-overlay/30 p-4`}
+      className={`nv-modal-backdrop fixed inset-0 ${zClassName} flex items-center justify-center bg-odoo-overlay/30 p-4`}
     >
       <div
         ref={panelRef}
@@ -86,7 +86,7 @@ export function Modal({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className={`rounded-lg bg-odoo-surface p-4 shadow-lg outline-none ${panelClassName}`}
+        className={`nv-modal-panel rounded-lg bg-odoo-surface p-4 shadow-lg outline-none ${panelClassName}`}
       >
         {children}
       </div>

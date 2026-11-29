@@ -7,10 +7,10 @@
 export function FormSkeleton() {
   return (
     <div className="animate-pulse space-y-4">
-      <div className="h-5 w-1/3 rounded-[4px] bg-odoo-skeleton" />
+      <div className="nv-skeleton h-5 w-1/3 rounded-[4px] bg-odoo-skeleton" />
       <div className="space-y-2">
-        <div className="h-3 w-20 rounded-[4px] bg-odoo-skeleton" />
-        <div className="h-8 w-full rounded-[4px] bg-odoo-skeleton" />
+        <div className="nv-skeleton h-3 w-20 rounded-[4px] bg-odoo-skeleton" />
+        <div className="nv-skeleton h-8 w-full rounded-[4px] bg-odoo-skeleton" />
       </div>
     </div>
   );
