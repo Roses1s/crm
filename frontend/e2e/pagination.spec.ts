@@ -157,6 +157,17 @@ for (const view of UI_VIEWS) {
       await expect(page.getByRole("link", { name: "PW-081" })).toBeVisible();
       await expect(page.getByText("1-160 / 161")).toBeVisible();
     });
+  });
+}
+
+// Эти тесты идут после проверки пагинации в обоих режимах: перетаскивание
+// обновляет updated_at, по которому сортируется первая страница списка.
+for (const view of UI_VIEWS) {
+  test.describe(`Перетаскивание в режиме «${view}»`, () => {
+    test.beforeEach(async ({ page }) => {
+      await selectUiView(page, view);
+      await signIn(page, view);
+    });
 
     test("карточка не теряется при перетаскивании между этапами", async ({ page }) => {
       await gotoInView(page, "/crm", view);
@@ -181,8 +192,7 @@ for (const view of UI_VIEWS) {
       await expect(secondStage.locator(movedCard)).toBeVisible();
       await expect(firstStage.locator(movedCard)).toHaveCount(0);
 
-      // Возвращаем тестовую карточку на место, чтобы набор оставался неизменным
-      // перед прогоном тех же сценариев во втором визуальном режиме.
+      // Возвращаем карточку в исходный этап; проверки пагинации уже прошли.
       const restored = page.waitForResponse(
         (response) =>
           response.url().includes("/api/v1/crm/leads/") && response.request().method() === "PATCH",
