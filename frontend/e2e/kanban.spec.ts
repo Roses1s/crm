@@ -96,6 +96,7 @@ async function dragStageWithMouse(page: Page, sourceName: string, targetName: st
 async function dragStageWithKeyboard(
   page: Page,
   stageName: string,
+  targetName: string,
   arrowKey: "ArrowLeft" | "ArrowRight",
 ) {
   const stage = await stageTitle(page, stageName);
@@ -103,9 +104,13 @@ async function dragStageWithKeyboard(
   await expect(stage).toBeFocused();
   const announcements = page.locator('[aria-live="assertive"]');
   await page.keyboard.press("Space");
-  await expect(announcements).toContainText("Поднят этап");
+  await expect(announcements).toContainText(
+    new RegExp(`(?:Поднят|Перемещается) этап «${stageName}»`),
+  );
   await page.keyboard.press(arrowKey);
-  await expect(announcements).toContainText("Перемещается этап");
+  await expect(announcements).toContainText(
+    `Перемещается этап «${stageName}» к этап «${targetName}».`,
+  );
   await page.keyboard.press("Space");
 }
 
@@ -301,7 +306,7 @@ test("колонки новой доски сохраняют перенос к�
   const [firstStageId, secondStageId] = await stageIdsInDomOrder(page);
 
   await expectReorderRequest(page, [secondStageId, firstStageId], () =>
-    dragStageWithKeyboard(page, "Новый", "ArrowRight"),
+    dragStageWithKeyboard(page, "Новый", "Переговоры", "ArrowRight"),
   );
   await expectStageNames(page, ["Переговоры", "Новый"]);
   await page.reload();
@@ -309,7 +314,7 @@ test("колонки новой доски сохраняют перенос к�
   await expectStageNames(page, ["Переговоры", "Новый"]);
 
   await expectReorderRequest(page, [firstStageId, secondStageId], () =>
-    dragStageWithKeyboard(page, "Новый", "ArrowLeft"),
+    dragStageWithKeyboard(page, "Новый", "Переговоры", "ArrowLeft"),
   );
   await expectStageNames(page, ["Новый", "Переговоры"]);
   await page.reload();

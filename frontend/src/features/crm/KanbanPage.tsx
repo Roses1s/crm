@@ -185,8 +185,7 @@ export function KanbanPage() {
   // скринридера.
   function describeDragItem(id: UniqueIdentifier): string {
     if (isStageDragId(id)) {
-      const stageId = Number(String(id).replace("stage-", ""));
-      const stage = stages.find((s) => s.id === stageId);
+      const stage = stages.find((s) => stageDragId(s.id) === id);
       return stage ? `этап «${stage.name}»` : "этап";
     }
     const leadId = Number(String(id).replace("lead-", ""));
