@@ -8,7 +8,7 @@
  */
 import { waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it as baseIt } from "vitest";
 
 import { LeadFormPage } from "./LeadFormPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
@@ -31,7 +31,21 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.removeItem("crm.ui.1.v1");
+  document.documentElement.removeAttribute("data-ui");
 });
+
+type UiView = "old" | "new";
+const TEST_VIEWS: readonly UiView[] = ["old", "new"];
+
+function it(title: string, run: (view: UiView) => void | Promise<void>) {
+  for (const view of TEST_VIEWS) {
+    baseIt(`${title} [${view} view]`, async () => {
+      localStorage.setItem("crm.ui.1.v1", view);
+      await run(view);
+    });
+  }
+}
 
 it("просит вложения и заявки, не дожидаясь ответа по самому лиду", async () => {
   setAccessToken("токен");

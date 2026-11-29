@@ -37,6 +37,8 @@ type LeadStageBarProps = {
   saving: boolean;
   readOnly: boolean;
   restorePending: boolean;
+  /** Новый визуальный вариант показывает до шести этапов и счётчик скрытых. */
+  variant?: "legacy" | "new";
   /** Текст ошибки восстановления; при пустом плашки нет. */
   restoreError: string;
   onSelectStage: (stageId: number) => void;
@@ -54,6 +56,7 @@ export function LeadStageBar({
   saving,
   readOnly,
   restorePending,
+  variant = "legacy",
   restoreError,
   onSelectStage,
   onCreateShipment,
@@ -67,6 +70,9 @@ export function LeadStageBar({
         current={currentStageId}
         disabled={saving || readOnly}
         onSelect={onSelectStage}
+        visibleCount={variant === "new" ? 6 : 5}
+        showOverflowCount={variant === "new"}
+        className={variant === "new" ? "crm-lead-stagebar" : ""}
         left={
           !isNew ? (
             <>

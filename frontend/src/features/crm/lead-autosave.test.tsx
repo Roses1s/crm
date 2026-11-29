@@ -13,7 +13,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it as baseIt, vi } from "vitest";
 
 import { LeadFormPage } from "./LeadFormPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
@@ -95,7 +95,21 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.removeItem("crm.ui.1.v1");
+  document.documentElement.removeAttribute("data-ui");
 });
+
+type UiView = "old" | "new";
+const TEST_VIEWS: readonly UiView[] = ["old", "new"];
+
+function it(title: string, run: (view: UiView) => void | Promise<void>) {
+  for (const view of TEST_VIEWS) {
+    baseIt(`${title} [${view} view]`, async () => {
+      localStorage.setItem("crm.ui.1.v1", view);
+      await run(view);
+    });
+  }
+}
 
 function savesCount(): number {
   return (server?.calls ?? []).filter((c) => c.method === "PATCH").length;
@@ -196,7 +210,7 @@ it("после неудачного автосохранения запрос н
   expect(savesCount()).toBe(1);
 });
 
-it("правка руками после неудачного автосохранения снова запускает сохранение", async () => {
+it("правка руками после неудачного автосохранения снова запускает сохранение", async (view) => {
   setAccessToken("токен");
   let current = { ...LEAD };
   server = startFakeApi([
@@ -252,7 +266,15 @@ it("правка руками после неудачного автосохра
   expect(lastSaveBody().name).toBe("ООО Ромашка!?");
 
   // Причина ошибки сменяется подтверждением, и после успеха повторов нет.
-  expect(await screen.findByText("Сохранено")).toBeVisible();
+  if (view === "new") {
+    await waitFor(() =>
+      expect(document.querySelector(".crm-lead-record-header__save-state")).toHaveTextContent(
+        "Сохранено",
+      ),
+    );
+  } else {
+    expect(await screen.findByText("Сохранено")).toBeVisible();
+  }
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10000);
   });

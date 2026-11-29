@@ -41,7 +41,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useParams } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it as baseIt, vi } from "vitest";
 
 import { LeadFormPage } from "./LeadFormPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
@@ -150,7 +150,22 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.removeItem("crm.ui.1.v1");
+  document.documentElement.removeAttribute("data-ui");
 });
+
+type UiView = "old" | "new";
+const TEST_VIEWS: readonly UiView[] = ["old", "new"];
+const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
+
+function it(title: string, run: (view: UiView) => void | Promise<void>) {
+  for (const view of TEST_VIEWS) {
+    baseIt(`${title} [${view} view]`, async () => {
+      localStorage.setItem(UI_VIEW_STORAGE_KEY, view);
+      await run(view);
+    });
+  }
+}
 
 function renderLead(id: string) {
   return renderWithDataRouter(
@@ -240,6 +255,68 @@ function callBody(method: string, pathPart: string): Record<string, unknown> {
   return (call?.body ?? {}) as Record<string, unknown>;
 }
 
+it("сохраняет существующие теги и неактивного бухгалтера при редактировании", async () => {
+  setAccessToken("токен");
+  const tags = [
+    { id: 5, name: "Постоянный клиент", color: "#1e8449" },
+    { id: 6, name: "Срочно", color: "#c0392b" },
+  ];
+  let current = {
+    ...LEAD,
+    accountant_name: "Архивный бухгалтер",
+    tags: [tags[0]!],
+  };
+  const routes = leadRoutes(ME, () => current).filter((route) => route.path !== "/crm/tags");
+  server = startFakeApi([
+    ...routes,
+    { path: "/crm/tags", response: tags },
+    {
+      path: "/crm/accountants",
+      response: [{ id: 1, name: "Действующий бухгалтер", is_active: true }],
+    },
+    {
+      method: "PATCH",
+      path: "/crm/leads/10",
+      response: (body: unknown) => {
+        const patch = body as { tag_ids?: number[]; accountant_name?: string | null };
+        current = {
+          ...current,
+          accountant_name: patch.accountant_name ?? current.accountant_name,
+          tags: tags.filter((tag) =>
+            (patch.tag_ids ?? current.tags.map(({ id }) => id)).includes(tag.id),
+          ),
+        };
+        return current;
+      },
+    },
+  ]);
+
+  const user = userEvent.setup();
+  renderLead("10");
+
+  const accountant = await screen.findByLabelText("Назначенный бухгалтер");
+  expect(accountant).toHaveValue("Архивный бухгалтер");
+  expect(
+    within(accountant).getByRole("option", { name: "Архивный бухгалтер (не активен)" }),
+  ).toBeDisabled();
+  expect(screen.getByText("Постоянный клиент")).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Теги" }));
+  await user.click(await screen.findByRole("button", { name: "Срочно" }));
+  await user.clear(screen.getByRole("textbox", { name: "Контакт логиста/ЛПР" }));
+  await user.type(screen.getByRole("textbox", { name: "Контакт логиста/ЛПР" }), "Пётр");
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+
+  await waitFor(() => expect(countCalls("PATCH", "/crm/leads/10")).toBe(1));
+  expect(callBody("PATCH", "/crm/leads/10")).toMatchObject({
+    accountant_name: "Архивный бухгалтер",
+    tag_ids: [5, 6],
+    logist_contact: "Пётр",
+  });
+  expect(current.accountant_name).toBe("Архивный бухгалтер");
+  expect(current.tags.map(({ id }) => id)).toEqual([5, 6]);
+});
+
 /**
  * Название активного этапа в полосе этапов. Единственный признак активного
  * этапа — aria-current="step" (см. FormStatusbar): в панели управления есть
@@ -323,7 +400,7 @@ it("создание лида: один POST с обрезанными поля�
   expect(countCalls("POST", "/crm/leads")).toBe(1);
 });
 
-it("ошибка создания показывается в карточке, запрос не повторяется", async () => {
+it("ошибка создания показывается в карточке, запрос не повторяется", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...newLeadRoutes(),
@@ -333,9 +410,14 @@ it("ошибка создания показывается в карточке, 
   const user = userEvent.setup();
   const { router } = renderLead("new");
 
+  if (view === "new") {
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "new"));
+  }
   const name = await screen.findByRole("textbox", { name: "Название лида" });
-  await user.click(name);
-  await user.paste("ООО Лютик");
+  expect(name).toBeEnabled();
+  await user.clear(name);
+  await user.type(name, "ООО Лютик");
+  expect(name).toHaveValue("ООО Лютик");
   await user.click(await screen.findByRole("button", { name: "Сохранить" }));
 
   expect(await screen.findByText("Номер занят")).toBeVisible();
@@ -459,7 +541,7 @@ it("нет прав на правку: отказ 403 и автосохране�
   expect(countCalls("PATCH", "/crm/leads/10")).toBe(1);
 });
 
-it("отмена правок возвращает прежние значения и ничего не отправляет", async () => {
+it("отмена правок возвращает прежние значения и ничего не отправляет", async (view) => {
   setAccessToken("токен");
   server = startFakeApi(leadRoutes());
 
@@ -472,7 +554,9 @@ it("отмена правок возвращает прежние значени
   await user.type(contact, "Пётр");
   expect(contact).toHaveValue("Пётр");
 
-  await user.click(screen.getByRole("button", { name: "Отменить изменения" }));
+  await user.click(
+    screen.getByRole("button", { name: view === "new" ? "Отменить" : "Отменить изменения" }),
+  );
 
   expect(contact).toHaveValue("Иван");
   // Отменённые правки не должны уехать на сервер — ни сразу, ни автосохранением.
@@ -481,7 +565,7 @@ it("отмена правок возвращает прежние значени
   expect(router.state.location.pathname).toBe("/crm/leads/10");
 });
 
-it("отмена правок у новой карточки уводит на доску", async () => {
+it("отмена правок у новой карточки уводит на доску", async (view) => {
   setAccessToken("токен");
   server = startFakeApi(newLeadRoutes());
 
@@ -491,7 +575,9 @@ it("отмена правок у новой карточки уводит на �
   const contact = await screen.findByRole("textbox", { name: "Контакт логиста/ЛПР" });
   await user.click(contact);
   await user.paste("Иван");
-  await user.click(screen.getByRole("button", { name: "Отменить изменения" }));
+  await user.click(
+    screen.getByRole("button", { name: view === "new" ? "Отменить" : "Отменить изменения" }),
+  );
 
   // Создавать нечего — возвращаемся к списку лидов.
   expect(await screen.findByText("Доска CRM")).toBeVisible();
@@ -1197,7 +1283,7 @@ function headerNewButton(): HTMLElement {
   return found;
 }
 
-it("«Новый» в шапке открывает окно нового лида и ничего не отправляет", async () => {
+it("«Новый» в шапке открывает окно нового лида и ничего не отправляет", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...leadRoutes(),
@@ -1212,7 +1298,9 @@ it("«Новый» в шапке открывает окно нового лид
 
   await user.click(headerNewButton());
 
-  expect(await screen.findByRole("dialog", { name: "Новый лид" })).toBeVisible();
+  const dialog = await screen.findByRole("dialog", { name: "Новый лид" });
+  expect(dialog).toBeVisible();
+  if (view === "new") expect(dialog).toHaveClass("crm-quick-create-modal");
   // Окно заявки — другое действие другой кнопки: здесь его быть не должно.
   expect(screen.queryByRole("dialog", { name: "Новая заявка" })).not.toBeInTheDocument();
   // Открытие окна ничего не создаёт на сервере.
@@ -1384,27 +1472,43 @@ function slowResponses(ms = 400) {
   });
 }
 
-it("шапка показывает число заявок лида, а не что-то другое", async () => {
+it("шапка показывает число заявок лида, а не что-то другое", async (view) => {
   setAccessToken("токен");
   server = startFakeApi(leadRoutes(ME, LEAD, SHIPMENTS));
 
-  renderLead("10");
+  const { container } = renderLead("10");
   await screen.findAllByDisplayValue("ООО Ромашка");
 
-  // В шапке — «Все заявки» со числом самого лида (в фикстуре их две).
-  const stats = screen.getByText("Все заявки").parentElement!;
-  await waitFor(() => expect(within(stats).getByText("2")).toBeVisible());
+  if (view === "new") {
+    await waitFor(() =>
+      expect(container.querySelector(".crm-lead-record-header__shipments b")).toHaveTextContent(
+        "2",
+      ),
+    );
+  } else {
+    // В старой шапке — «Все заявки» со числом самого лида (в фикстуре их две).
+    const stats = screen.getByText("Все заявки").parentElement!;
+    await waitFor(() => expect(within(stats).getByText("2")).toBeVisible());
+  }
 });
 
-it("у лида без заявок счётчик в шапке показывает ноль", async () => {
+it("у лида без заявок счётчик в шапке показывает ноль", async (view) => {
   setAccessToken("токен");
   server = startFakeApi(leadRoutes());
 
-  renderLead("10");
+  const { container } = renderLead("10");
   await screen.findAllByDisplayValue("ООО Ромашка");
 
-  const stats = screen.getByText("Все заявки").parentElement!;
-  await waitFor(() => expect(within(stats).getByText("0")).toBeVisible());
+  if (view === "new") {
+    await waitFor(() =>
+      expect(container.querySelector(".crm-lead-record-header__shipments b")).toHaveTextContent(
+        "0",
+      ),
+    );
+  } else {
+    const stats = screen.getByText("Все заявки").parentElement!;
+    await waitFor(() => expect(within(stats).getByText("0")).toBeVisible());
+  }
 });
 
 it("во время удаления пункт «Удалить лид» в меню заблокирован", async () => {
@@ -1437,7 +1541,7 @@ it("во время удаления пункт «Удалить лид» в м�
   await waitFor(() => expect(router.state.location.pathname).toBe("/crm"));
 });
 
-it("«Создать заявку» в полосе этапов открывает окно новой заявки", async () => {
+it("«Создать заявку» в полосе этапов открывает окно новой заявки", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...leadRoutes(),
@@ -1452,7 +1556,12 @@ it("«Создать заявку» в полосе этапов открыва�
 
   await user.click(screen.getByRole("button", { name: "Создать заявку" }));
 
-  expect(await screen.findByRole("dialog", { name: "Новая заявка" })).toBeVisible();
+  const dialog = await screen.findByRole("dialog", { name: "Новая заявка" });
+  expect(dialog).toBeVisible();
+  if (view === "new") {
+    expect(dialog).toHaveClass("crm-quick-shipment-modal");
+    expect(dialog.querySelector(".crm-quick-shipment--new")).toBeInTheDocument();
+  }
   // Окно нового лида — другое действие: кнопки не должны путать окна.
   expect(screen.queryByRole("dialog", { name: "Новый лид" })).not.toBeInTheDocument();
   // До подтверждения заявка не создаётся.
@@ -1578,37 +1687,37 @@ it("пока карточка сохраняется, этапы заблоки�
   expect(countCalls("PATCH", "/crm/leads/10")).toBe(1);
 });
 
-it("листалка ведёт на предыдущий и следующий лид по своим адресам", async () => {
+it("листалка ведёт на предыдущий и следующий лид по своим адресам", async (view) => {
   setAccessToken("токен");
   server = startFakeApi(pagerRoutes());
 
   const user = userEvent.setup();
   const { router } = renderLead("10");
   await screen.findAllByDisplayValue("ООО Ромашка");
-  expect(screen.getByText("2 / 3")).toBeVisible();
+  expect(screen.getByText(view === "new" ? "2 из 3" : "2 / 3")).toBeVisible();
 
   await user.click(screen.getByRole("button", { name: "Предыдущий лид" }));
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/crm/leads/9"));
   // Открылась именно соседняя карточка — со своим названием и своим счётчиком.
   await screen.findAllByDisplayValue("ООО Лютик");
-  expect(screen.getByText("1 / 3")).toBeVisible();
+  expect(screen.getByText(view === "new" ? "1 из 3" : "1 / 3")).toBeVisible();
 
   await user.click(screen.getByRole("button", { name: "Следующий лид" }));
 
   await waitFor(() => expect(router.state.location.pathname).toBe("/crm/leads/10"));
   await screen.findAllByDisplayValue("ООО Ромашка");
-  expect(screen.getByText("2 / 3")).toBeVisible();
+  expect(screen.getByText(view === "new" ? "2 из 3" : "2 / 3")).toBeVisible();
 });
 
-it("на краях списка кнопки листалки заблокированы, у соседа — доступны", async () => {
+it("на краях списка кнопки листалки заблокированы, у соседа — доступны", async (view) => {
   setAccessToken("токен");
   server = startFakeApi(pagerRoutes());
 
   // Первая карточка списка: назад идти некуда, вперёд — можно.
   const first = renderLead("9");
   await screen.findAllByDisplayValue("ООО Лютик");
-  expect(screen.getByText("1 / 3")).toBeVisible();
+  expect(screen.getByText(view === "new" ? "1 из 3" : "1 / 3")).toBeVisible();
   expect(screen.getByRole("button", { name: "Предыдущий лид" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Следующий лид" })).toBeEnabled();
   first.unmount();
@@ -1616,7 +1725,7 @@ it("на краях списка кнопки листалки заблокир�
   // Последняя карточка списка: наоборот.
   renderLead("11");
   await screen.findAllByDisplayValue("ООО Вектор");
-  expect(screen.getByText("3 / 3")).toBeVisible();
+  expect(screen.getByText(view === "new" ? "3 из 3" : "3 / 3")).toBeVisible();
   expect(screen.getByRole("button", { name: "Предыдущий лид" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Следующий лид" })).toBeDisabled();
 });

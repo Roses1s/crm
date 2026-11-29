@@ -15,6 +15,7 @@ interface LeadChatterProps {
   authorInitials: string;
   currentUserId?: number;
   readOnly: boolean;
+  variant?: "legacy" | "new";
   onPreview: (file: Attachment) => void;
 }
 
@@ -27,6 +28,7 @@ export function LeadChatter({
   authorInitials,
   currentUserId,
   readOnly,
+  variant = "legacy",
   onPreview,
 }: LeadChatterProps) {
   const { data: timeline = [] } = useLeadTimeline(leadId);
@@ -41,6 +43,7 @@ export function LeadChatter({
   return (
     <Chatter
       timeline={timeline}
+      variant={variant}
       authorInitials={authorInitials}
       attachments={attachments}
       posting={addNote.isPending || uploadAttachment.isPending}

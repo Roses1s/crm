@@ -1,4 +1,12 @@
-import { ChevronLeft, ChevronRight, FileText, Settings } from "lucide-react";
+import {
+  Building2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  MoreHorizontal,
+  Settings,
+} from "lucide-react";
 
 import { ControlPanel } from "@/app/layout/AppShell";
 import { FormStatusIndicator } from "@/shared/ui/odoo-form";
@@ -27,6 +35,10 @@ import type { Pager } from "@/shared/types";
  */
 export function LeadHeaderBar({
   leadName,
+  inn = "",
+  variant = "legacy",
+  loading = false,
+  onNameChange,
   isNew,
   isArchived,
   isAdmin,
@@ -46,8 +58,16 @@ export function LeadHeaderBar({
   onPrevLead,
   onNextLead,
 }: {
-  /** Название лида для «хлебных крошек»; при пустом — «Новый лид». */
+  /** Название лида для шапки; при пустом — «Новый лид». */
   leadName: string;
+  /** ИНН записи в заголовке нового варианта. */
+  inn?: string;
+  /** Новый вариант оформления отдельно от старой панели управления. */
+  variant?: "legacy" | "new";
+  /** Пока карточка загружается, заголовок нельзя править. */
+  loading?: boolean;
+  /** Правка заголовка идёт в тот же черновик страницы. */
+  onNameChange?: (value: string) => void;
   /** Карточка ещё не сохранена: прячет меню, счётчик заявок и листалку. */
   isNew: boolean;
   /** Лид проигран: пункт «Отметить проигрышем» не показывается. */
@@ -85,6 +105,158 @@ export function LeadHeaderBar({
   /** Переход на следующий лид. */
   onNextLead: () => void;
 }) {
+  if (variant === "new") {
+    return (
+      <>
+        <ControlPanel
+          onNew={() => onNew()}
+          crumbs={[{ label: "Лиды", to: "/crm" }, { label: "Карточка лида" }]}
+        />
+        <section className="crm-lead-record-header" aria-label="Карточка лида">
+          <div className="crm-lead-record-header__identity">
+            <span className="crm-lead-record-header__logo" aria-hidden="true">
+              <Building2 size={21} strokeWidth={1.8} />
+            </span>
+            <div className="crm-lead-record-header__title-group">
+              <h1 className="crm-lead-record-header__title">
+                <input
+                  type="text"
+                  aria-label="Название лида"
+                  autoComplete="off"
+                  placeholder="Название компании"
+                  value={leadName}
+                  disabled={readOnly || loading}
+                  onChange={(event) => onNameChange?.(event.target.value)}
+                />
+              </h1>
+              <div className="crm-lead-record-header__meta">
+                <span>ИНН {inn || "—"}</span>
+                {isArchived && <span className="crm-lead-record-header__lost">Проигран</span>}
+              </div>
+            </div>
+          </div>
+
+          <div className="crm-lead-record-header__actions">
+            <div className="crm-lead-record-header__save">
+              {saving ? (
+                <span className="crm-lead-record-header__save-state is-saving" role="status">
+                  Сохранение…
+                </span>
+              ) : readOnly ? (
+                <span className="crm-lead-record-header__save-state" role="status">
+                  {isArchived ? "Только чтение" : "Конфликт — только чтение"}
+                </span>
+              ) : dirty ? (
+                <>
+                  <span className="crm-lead-record-header__save-state" role="status">
+                    Не сохранено
+                  </span>
+                  <button
+                    type="button"
+                    className="crm-lead-record-header__button"
+                    disabled={saving}
+                    onClick={() => onDiscard()}
+                  >
+                    Отменить
+                  </button>
+                  <button
+                    type="button"
+                    className="crm-lead-record-header__button is-primary"
+                    disabled={saving}
+                    onClick={() => onSave()}
+                  >
+                    Сохранить
+                  </button>
+                </>
+              ) : (
+                <span className="crm-lead-record-header__save-state is-saved" role="status">
+                  <Check size={14} strokeWidth={2.2} aria-hidden="true" />
+                  {isNew ? "Новая карточка" : "Сохранено"}
+                </span>
+              )}
+            </div>
+
+            {!isNew && (
+              <>
+                <span className="crm-lead-record-header__menu">
+                  <button
+                    type="button"
+                    className="crm-lead-record-header__button"
+                    aria-label="Действия"
+                    aria-expanded={actionsOpen}
+                    onClick={() => onActionsOpenChange(!actionsOpen)}
+                  >
+                    <MoreHorizontal size={17} aria-hidden="true" />
+                    <span>Действия</span>
+                  </button>
+                  {actionsOpen && (
+                    <>
+                      <button
+                        type="button"
+                        className="crm-lead-record-header__scrim"
+                        aria-label="Закрыть"
+                        onClick={() => onActionsOpenChange(false)}
+                      />
+                      <div className="crm-lead-record-header__menu-list">
+                        {!isArchived && (
+                          <button type="button" onClick={() => onOpenLose()}>
+                            Отметить проигрышем
+                          </button>
+                        )}
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={deletePending}
+                            className="is-danger"
+                            onClick={() => onOpenDelete()}
+                          >
+                            Удалить лид
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </span>
+                <span className="crm-lead-record-header__shipments">
+                  <FileText size={15} aria-hidden="true" />
+                  <span>Заявки</span>
+                  <b>{shipmentsCount}</b>
+                </span>
+                {pager && (
+                  <div
+                    className="crm-lead-record-header__pager"
+                    role="group"
+                    aria-label="Соседние лиды"
+                  >
+                    <span>
+                      {pager.position} из {pager.total}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Предыдущий лид"
+                      disabled={!pager.prev_id}
+                      onClick={() => onPrevLead()}
+                    >
+                      <ChevronLeft size={16} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Следующий лид"
+                      disabled={!pager.next_id}
+                      onClick={() => onNextLead()}
+                    >
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+      </>
+    );
+  }
+
   return (
     <ControlPanel
       onNew={() => onNew()}

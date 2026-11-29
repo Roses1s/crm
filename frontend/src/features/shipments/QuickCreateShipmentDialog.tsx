@@ -21,9 +21,11 @@ const labelCls = "mb-1 block text-[12px] font-medium text-odoo-text";
 export function QuickCreateShipmentDialog({
   leadId,
   onClose,
+  newView = false,
 }: {
   leadId: number;
   onClose: () => void;
+  newView?: boolean;
 }) {
   const navigate = useNavigate();
   // id=undefined: хук всегда шлёт POST /shipments, а не PATCH.
@@ -43,6 +45,9 @@ export function QuickCreateShipmentDialog({
     if (err instanceof ApiError) return err.message;
     return "Не удалось создать заявку";
   }
+
+  const formInputCls = `${inputCls}${newView ? " nv-input" : ""}`;
+  const formLabelCls = `${labelCls}${newView ? " nv-field__label" : ""}`;
 
   function submit() {
     setError("");
@@ -75,22 +80,32 @@ export function QuickCreateShipmentDialog({
   }
 
   return (
-    <Modal label="Новая заявка" onClose={onClose}>
+    <Modal
+      label="Новая заявка"
+      onClose={onClose}
+      panelClassName={`w-full ${newView ? "max-w-lg crm-quick-shipment-modal" : "max-w-md"}`}
+    >
       <form
-        className="w-full"
+        className={`w-full${newView ? " crm-quick-shipment--new" : ""}`}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <h3 className="text-[15px] font-semibold text-odoo-text">Новая заявка</h3>
-        <p className="mt-1 text-[13px] text-odoo-text-muted">
+        <h3
+          className={`text-[15px] font-semibold text-odoo-text${newView ? " crm-quick-shipment__title" : ""}`}
+        >
+          Новая заявка
+        </h3>
+        <p
+          className={`mt-1 text-[13px] text-odoo-text-muted${newView ? " crm-quick-shipment__description" : ""}`}
+        >
           Адреса, контакты, груз и машину можно добавить на самой заявке сразу после создания.
         </p>
 
         <div className="mt-3 flex flex-col gap-3">
           <div>
-            <label htmlFor="quick-ship-load-cities" className={labelCls}>
+            <label htmlFor="quick-ship-load-cities" className={formLabelCls}>
               Города погрузки
             </label>
             <TokenField
@@ -98,10 +113,11 @@ export function QuickCreateShipmentDialog({
               value={loadingCities}
               onChange={setLoadingCities}
               placeholder="Город + Enter"
+              className={newView ? "crm-quick-shipment__token--new" : ""}
             />
           </div>
           <div>
-            <label htmlFor="quick-ship-unload-cities" className={labelCls}>
+            <label htmlFor="quick-ship-unload-cities" className={formLabelCls}>
               Города выгрузки
             </label>
             <TokenField
@@ -109,70 +125,71 @@ export function QuickCreateShipmentDialog({
               value={unloadingCities}
               onChange={setUnloadingCities}
               placeholder="Город + Enter"
+              className={newView ? "crm-quick-shipment__token--new" : ""}
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="quick-ship-load-date" className={labelCls}>
+              <label htmlFor="quick-ship-load-date" className={formLabelCls}>
                 Дата погрузки
               </label>
               <input
                 id="quick-ship-load-date"
                 required
                 type="date"
-                className={inputCls}
+                className={formInputCls}
                 value={loadingDate}
                 onChange={(e) => setLoadingDate(e.target.value)}
               />
             </div>
             <div>
-              <label htmlFor="quick-ship-unload-date" className={labelCls}>
+              <label htmlFor="quick-ship-unload-date" className={formLabelCls}>
                 Дата выгрузки
               </label>
               <input
                 id="quick-ship-unload-date"
                 required
                 type="date"
-                className={inputCls}
+                className={formInputCls}
                 value={unloadingDate}
                 onChange={(e) => setUnloadingDate(e.target.value)}
               />
             </div>
           </div>
           <div>
-            <label htmlFor="quick-ship-carrier-name" className={labelCls}>
+            <label htmlFor="quick-ship-carrier-name" className={formLabelCls}>
               Перевозчик
             </label>
             <input
               id="quick-ship-carrier-name"
               required
               placeholder="Название компании"
-              className={inputCls}
+              className={formInputCls}
               value={carrierName}
               onChange={(e) => setCarrierName(e.target.value)}
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="quick-ship-carrier-inn" className={labelCls}>
+              <label htmlFor="quick-ship-carrier-inn" className={formLabelCls}>
                 ИНН перевозчика
               </label>
               <input
                 id="quick-ship-carrier-inn"
                 inputMode="numeric"
                 placeholder="10 или 12 цифр"
-                className={inputCls}
+                className={formInputCls}
                 value={carrierInn}
                 onChange={(e) => setCarrierInn(e.target.value)}
               />
             </div>
             <div>
-              <label htmlFor="quick-ship-carrier-contact" className={labelCls}>
+              <label htmlFor="quick-ship-carrier-contact" className={formLabelCls}>
                 Контакт перевозчика
               </label>
               <input
                 id="quick-ship-carrier-contact"
-                className={inputCls}
+                className={formInputCls}
                 value={carrierContact}
                 onChange={(e) => setCarrierContact(e.target.value)}
               />
@@ -190,14 +207,17 @@ export function QuickCreateShipmentDialog({
           <button
             type="button"
             onClick={onClose}
-            className="h-8 rounded-[4px] border border-odoo-border px-3 text-sm text-odoo-text hover:bg-odoo-bg"
+            className={`h-8 rounded-[4px] border border-odoo-border px-3 text-sm text-odoo-text hover:bg-odoo-bg${newView ? " nv-button" : ""}`}
+            data-nv-variant={newView ? "secondary" : undefined}
           >
             Отмена
           </button>
           <button
             type="submit"
             disabled={createShipment.isPending}
-            className="h-8 rounded-[4px] bg-odoo-primary px-3 text-sm font-medium text-white transition-colors hover:bg-odoo-primary-hover disabled:opacity-60"
+            className={`h-8 rounded-[4px] bg-odoo-primary px-3 text-sm font-medium text-white transition-colors hover:bg-odoo-primary-hover disabled:opacity-60${newView ? " nv-button" : ""}`}
+            data-nv-variant={newView ? "primary" : undefined}
+            data-nv-state={createShipment.isPending ? "pending" : undefined}
           >
             {createShipment.isPending ? "Создаём…" : "Создать"}
           </button>

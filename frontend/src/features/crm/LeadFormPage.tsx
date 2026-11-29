@@ -27,6 +27,7 @@ import {
   useUpdateLead,
 } from "@/shared/api/hooks";
 import { ownerInitials, ownerLabel } from "@/shared/lib/owner";
+import { useUiView } from "@/shared/lib/ui-view";
 import type { Attachment } from "@/shared/types";
 import { ClientGroup } from "@/features/crm/lead-form/ClientGroup";
 import { CompanyGroup } from "@/features/crm/lead-form/CompanyGroup";
@@ -57,6 +58,7 @@ import {
 } from "@/shared/ui/odoo-form";
 import { FormSkeleton } from "@/shared/ui/skeleton";
 import { useToast } from "@/shared/ui/toast-context";
+import "./lead-form-new-view.css";
 
 export function LeadFormPage() {
   const { id } = useParams();
@@ -75,6 +77,8 @@ function LeadForm({ id }: { id?: string }) {
   const savedId = isNew ? undefined : id;
 
   const { data: currentUser } = useMe();
+  const [uiView] = useUiView(currentUser?.id);
+  const newView = uiView === "new";
   const { data: accountants = [] } = useAccountants();
   const { data: lead, isLoading, refetch: refetchLead } = useLead(id);
   const { data: stages = [] } = useStages();
@@ -386,6 +390,7 @@ function LeadForm({ id }: { id?: string }) {
       authorInitials={composerInitial}
       currentUserId={currentUser?.id}
       readOnly={readOnly}
+      variant={newView ? "new" : "legacy"}
       onPreview={setPreview}
     />
   ) : undefined;
@@ -394,6 +399,10 @@ function LeadForm({ id }: { id?: string }) {
     <AppShell>
       <LeadHeaderBar
         leadName={form.name}
+        inn={form.inn}
+        variant={newView ? "new" : "legacy"}
+        loading={isLoading}
+        onNameChange={(value) => set("name", value)}
         isNew={isNew}
         isArchived={!!lead?.is_archived}
         isAdmin={currentUser?.role === "admin"}
@@ -427,8 +436,14 @@ function LeadForm({ id }: { id?: string }) {
         меньше 100%. Долевая ширина ленты живёт в FormWorkspace, чтобы
         карточки лида и заявки выглядели одинаково.
       */}
-      <FormWorkspace aside={chatter}>
-        <main className="min-w-0 flex-1 lg:overflow-y-auto">
+      <FormWorkspace
+        aside={chatter}
+        className={newView ? "crm-lead-workspace--new" : ""}
+        asideClassName={newView ? "crm-lead-chatter-column--new" : ""}
+      >
+        <main
+          className={`min-w-0 flex-1 lg:overflow-y-auto${newView ? " crm-lead-form-column--new" : ""}`}
+        >
           {/*
             Кнопки действий и лента этапов вынесены на отдельную панель
             над листом карточки — как в Odoo 17, где статусбар и кнопки
@@ -443,6 +458,7 @@ function LeadForm({ id }: { id?: string }) {
             saving={saving}
             readOnly={readOnly}
             restorePending={restoreLead.isPending}
+            variant={newView ? "new" : "legacy"}
             restoreError={restoreError}
             onSelectStage={selectStage}
             onCreateShipment={() => setShipmentCreateOpen(true)}
@@ -450,7 +466,7 @@ function LeadForm({ id }: { id?: string }) {
             onLose={() => setLoseOpen(true)}
           />
 
-          <FormSheetBg>
+          <FormSheetBg className={newView ? "crm-lead-form-sheet-bg--new" : ""}>
             {error && (
               <FormAlert>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -459,7 +475,8 @@ function LeadForm({ id }: { id?: string }) {
                     <button
                       type="button"
                       onClick={() => void reloadLatestLead()}
-                      className="rounded-[4px] border border-current px-2 py-1 font-medium hover:bg-odoo-danger/10"
+                      className={`rounded-[4px] border border-current px-2 py-1 font-medium hover:bg-odoo-danger/10${newView ? " nv-button" : ""}`}
+                      data-nv-variant={newView ? "secondary" : undefined}
                     >
                       Загрузить актуальную карточку
                     </button>
@@ -475,23 +492,25 @@ function LeadForm({ id }: { id?: string }) {
 
             <div className={lead?.is_archived ? "relative overflow-hidden" : undefined}>
               {lead?.is_archived && <LostRibbon />}
-              <FormSheet>
+              <FormSheet className={newView ? "crm-lead-form-sheet--new" : ""}>
                 {isLoading ? (
                   <FormSkeleton />
                 ) : (
                   <>
-                    <FormTitle>
-                      <OdooInput
-                        aria-label="Название лида"
-                        placeholder="например, ООО «Ромашка»"
-                        className="!px-0 !text-[24px] !leading-[34px]"
-                        value={form.name}
-                        disabled={readOnly}
-                        onChange={(e) => set("name", e.target.value)}
-                      />
-                    </FormTitle>
+                    {!newView && (
+                      <FormTitle>
+                        <OdooInput
+                          aria-label="Название лида"
+                          placeholder="например, ООО «Ромашка»"
+                          className="!px-0 !text-[24px] !leading-[34px]"
+                          value={form.name}
+                          disabled={readOnly}
+                          onChange={(e) => set("name", e.target.value)}
+                        />
+                      </FormTitle>
+                    )}
 
-                    <FormGroup>
+                    <FormGroup className={newView ? "crm-lead-form-group--new" : ""}>
                       <div>
                         <CompanyGroup
                           name={form.name}
@@ -501,6 +520,7 @@ function LeadForm({ id }: { id?: string }) {
                           ownerAvatar={ownerAvatar}
                           isNew={isNew}
                           readOnly={readOnly}
+                          newView={newView}
                           isAdmin={currentUser?.role === "admin"}
                           isArchived={!!lead?.is_archived}
                           lossReasonName={lead?.loss_reason_name ?? null}
@@ -572,7 +592,14 @@ function LeadForm({ id }: { id?: string }) {
                       />
                     </FormGroup>
 
-                    {!isNew && <Notebook tabs={notebookTabs} active={tab} onSelect={setTab} />}
+                    {!isNew && (
+                      <Notebook
+                        tabs={notebookTabs}
+                        active={tab}
+                        onSelect={setTab}
+                        className={newView ? "crm-lead-notebook--new" : ""}
+                      />
+                    )}
                   </>
                 )}
               </FormSheet>
@@ -619,10 +646,16 @@ function LeadForm({ id }: { id?: string }) {
         />
       )}
 
-      {quickCreateOpen && <QuickCreateLeadDialog onClose={() => setQuickCreateOpen(false)} />}
+      {quickCreateOpen && (
+        <QuickCreateLeadDialog onClose={() => setQuickCreateOpen(false)} newView={newView} />
+      )}
 
       {shipmentCreateOpen && lead && (
-        <QuickCreateShipmentDialog leadId={lead.id} onClose={() => setShipmentCreateOpen(false)} />
+        <QuickCreateShipmentDialog
+          leadId={lead.id}
+          onClose={() => setShipmentCreateOpen(false)}
+          newView={newView}
+        />
       )}
 
       {blocker.state === "blocked" && (

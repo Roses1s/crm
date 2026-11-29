@@ -35,6 +35,7 @@ type Props = {
   readOnly?: boolean;
   restorePending?: boolean;
   restoreError?: string;
+  variant?: "legacy" | "new";
 };
 
 /** Кнопки левой части полосы в том порядке, в каком они стоят в разметке. */
@@ -59,6 +60,7 @@ function renderBar(props: Props = {}) {
       isOwner={false}
       saving={false}
       readOnly={false}
+      variant="legacy"
       restorePending={false}
       restoreError=""
       {...handlers}
@@ -181,6 +183,22 @@ describe("LeadStageBar", () => {
     );
     expect(screen.getByRole("button", { name: "Новый" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: "Доставлено" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("новая полоса показывает счётчик и до шести этапов", () => {
+    const stages = [
+      ...STAGES,
+      { id: 4, name: "Обсуждение", sequence: 4, color: "#7c3aed" },
+      { id: 5, name: "Счёт", sequence: 5, color: "#ea580c" },
+      { id: 6, name: "Упаковка", sequence: 6, color: "#0891b2" },
+      { id: 7, name: "Закрыто", sequence: 7, color: "#16a34a" },
+    ];
+    const { container } = renderBar({ stages, variant: "new" });
+
+    expect(container.querySelector(".crm-lead-stagebar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Упаковка" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Закрыто" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Следующие этапы" })).toHaveTextContent("1");
   });
 
   it("этапы заблокированы, пока идёт сохранение", () => {

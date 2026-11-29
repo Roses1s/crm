@@ -22,6 +22,8 @@
  * строку «Причина проигрыша». Название компании — то же поле, что и крупный
  * заголовок листа: отдельного поля в базе у него нет.
  */
+import { Link } from "react-router-dom";
+
 import { Field, InnerGroup, OdooInput } from "@/shared/ui/odoo-form";
 import type { Customer } from "@/shared/types";
 
@@ -35,6 +37,7 @@ type CompanyGroupProps = {
   ownerAvatar: string;
   isNew: boolean;
   readOnly: boolean;
+  newView?: boolean;
   isAdmin: boolean;
   isArchived: boolean;
   lossReasonName: string | null;
@@ -51,6 +54,7 @@ export function CompanyGroup({
   ownerAvatar,
   isNew,
   readOnly,
+  newView = false,
   isAdmin,
   isArchived,
   lossReasonName,
@@ -91,10 +95,20 @@ export function CompanyGroup({
       {sameInn.length > 0 && (
         <p
           role="alert"
-          className="rounded-[4px] bg-odoo-tag-yellow-bg px-2.5 py-2 text-[12px] leading-5 text-odoo-tag-yellow-text"
+          className={`rounded-[4px] bg-odoo-tag-yellow-bg px-2.5 py-2 text-[12px] leading-5 text-odoo-tag-yellow-text${newView ? " nv-alert nv-alert--warning" : ""}`}
         >
-          Лид с таким ИНН уже есть: «{sameInn[0].name}»
-          {sameInn[0].assigned_to_name ? `, ответственный — ${sameInn[0].assigned_to_name}` : ""}.
+          Лид с таким ИНН уже есть: «
+          {sameInn[0].can_open ? (
+            <Link
+              to={`/crm/leads/${sameInn[0].id}`}
+              className="font-medium underline decoration-dotted underline-offset-2 hover:text-odoo-action"
+            >
+              {sameInn[0].name}
+            </Link>
+          ) : (
+            sameInn[0].name
+          )}
+          »{sameInn[0].assigned_to_name ? `, ответственный — ${sameInn[0].assigned_to_name}` : ""}.
           Это просто предупреждение, сохранить можно.
         </p>
       )}

@@ -15,17 +15,32 @@ import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 const STATUSBAR_HEIGHT = 33; // высота статусбара из исходника Odoo
 const ARROW_WIDTH = 11; // ширина стрелки статусбара из исходника Odoo
 
-export function FormWorkspace({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function FormWorkspace({
+  children,
+  aside,
+  className = "",
+  asideClassName = "",
+}: {
+  children: ReactNode;
+  aside?: ReactNode;
+  className?: string;
+  asideClassName?: string;
+}) {
   /*
    * Рабочая область карточки: форма и боковая лента имеют собственную
    * прокрутку. На узком экране лента переходит под форму с верхним
-   * разделителем.
+   * разделителем. Необязательный класс позволяет карточке лида выбрать
+   * отдельную геометрию, не меняя компоновку формы заявки.
    */
   return (
-    <div className="flex min-h-0 w-full flex-col lg:h-[calc(100dvh-var(--odoo-record-control-panel-height))] lg:flex-row">
+    <div
+      className={`flex min-h-0 w-full flex-col lg:h-[calc(100dvh-var(--odoo-record-control-panel-height))] lg:flex-row${className ? ` ${className}` : ""}`}
+    >
       {children}
       {aside && (
-        <aside className="w-full shrink-0 border-t border-odoo-border bg-odoo-bg lg:w-[var(--odoo-record-aside-width)] lg:overflow-y-auto lg:border-l lg:border-t-0">
+        <aside
+          className={`w-full shrink-0 border-t border-odoo-border bg-odoo-bg lg:w-[var(--odoo-record-aside-width)] lg:overflow-y-auto lg:border-l lg:border-t-0${asideClassName ? ` ${asideClassName}` : ""}`}
+        >
           {aside}
         </aside>
       )}
@@ -33,21 +48,37 @@ export function FormWorkspace({ children, aside }: { children: ReactNode; aside?
   );
 }
 
-export function FormSheetBg({ children }: { children: ReactNode }) {
+export function FormSheetBg({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   // Фон тянется вместе с рабочей областью: предел в пикселях оставлял
   // пустые поля на широком экране, когда масштаб браузера был меньше 100%.
   return (
-    <div className="w-full px-[var(--odoo-form-workspace-padding)] pb-[var(--odoo-form-workspace-padding)] pt-0">
+    <div
+      className={`w-full px-[var(--odoo-form-workspace-padding)] pb-[var(--odoo-form-workspace-padding)] pt-0${className ? ` ${className}` : ""}`}
+    >
       {children}
     </div>
   );
 }
 
-export function FormSheet({ children }: { children: ReactNode }) {
+export function FormSheet({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   // Белый лист карточки (.o_form_sheet): рамка 1px и компактные
   // тематические отступы.
   return (
-    <div className="rounded-[var(--odoo-form-sheet-radius)] border border-odoo-border bg-odoo-surface p-[var(--odoo-form-sheet-padding)] lg:p-[var(--odoo-form-sheet-padding-wide)]">
+    <div
+      className={`rounded-[var(--odoo-form-sheet-radius)] border border-odoo-border bg-odoo-surface p-[var(--odoo-form-sheet-padding)] lg:p-[var(--odoo-form-sheet-padding-wide)]${className ? ` ${className}` : ""}`}
+    >
       {children}
     </div>
   );
@@ -108,6 +139,8 @@ export function FormStatusbar({
   disabled = false,
   left,
   visibleCount = 5,
+  showOverflowCount = false,
+  className = "",
 }: {
   items: StatusbarItem[];
   current?: number;
@@ -115,6 +148,10 @@ export function FormStatusbar({
   disabled?: boolean;
   left?: ReactNode;
   visibleCount?: number;
+  /** Рисовать число скрытых этапов рядом с «…» в выбранном варианте. */
+  showOverflowCount?: boolean;
+  /** Локальный класс варианта; без него разметка старого вида прежняя. */
+  className?: string;
 }) {
   const [moreOpen, setMoreOpen] = useState<StatusbarOverflowSide | null>(null);
   const [morePosition, setMorePosition] = useState<{ top: number; left: number } | null>(null);
@@ -140,9 +177,15 @@ export function FormStatusbar({
   ];
 
   return (
-    <div className="sticky top-0 z-20 flex min-h-[40px] flex-wrap items-center justify-between gap-2 bg-odoo-bg px-4 py-1.5">
+    <div
+      className={`sticky top-0 z-20 flex min-h-[40px] flex-wrap items-center justify-between gap-2 bg-odoo-bg px-4 py-1.5${className ? ` ${className}` : ""}`}
+    >
       <div className="flex flex-wrap items-center gap-1">{left}</div>
-      <div className="relative flex min-w-0 flex-nowrap items-stretch justify-end overflow-x-auto py-px">
+      <div
+        className={`relative flex min-w-0 flex-nowrap items-stretch justify-end overflow-x-auto py-px${
+          showOverflowCount ? " crm-lead-stagebar__segments" : ""
+        }`}
+      >
         {segments.map((segment, index) => {
           const isFirst = index === 0;
           const isLast = index === segments.length - 1;
@@ -152,10 +195,13 @@ export function FormStatusbar({
           const label = segment.item?.name ?? "…";
           const overflowSide = segment.overflow;
           const overflowLabel = overflowSide === "before" ? "Предыдущие этапы" : "Следующие этапы";
+          const overflowCount = overflowSide === "before" ? before.length : after.length;
 
           return (
             <span
               key={segment.key}
+              data-stage-id={showOverflowCount ? segment.item?.id : undefined}
+              data-overflow={showOverflowCount ? overflowSide : undefined}
               style={{
                 height: STATUSBAR_HEIGHT,
                 clipPath: single ? undefined : arrowClip(shape),
@@ -165,7 +211,7 @@ export function FormStatusbar({
                   : "rgb(var(--odoo-statusbar))",
                 zIndex: active ? 1 : undefined,
               }}
-              className="relative inline-flex shrink-0"
+              className={`relative inline-flex shrink-0${showOverflowCount ? " crm-lead-stagebar__segment" : ""}`}
             >
               <button
                 type="button"
@@ -194,7 +240,13 @@ export function FormStatusbar({
                     onSelect(segment.item.id);
                   }
                 }}
-                title={overflowSide ? overflowLabel : label}
+                title={
+                  overflowSide && showOverflowCount
+                    ? `${overflowLabel} (${overflowCount})`
+                    : overflowSide
+                      ? overflowLabel
+                      : label
+                }
                 style={{
                   clipPath: single ? undefined : arrowClip(shape, 1),
                   backgroundColor: active
@@ -206,9 +258,20 @@ export function FormStatusbar({
                 }}
                 className={`max-w-[200px] truncate pr-4 text-[13px] transition-opacity hover:opacity-90 disabled:hover:opacity-100 ${
                   isFirst ? "pl-4" : "pl-5"
-                } ${active ? "font-semibold" : "font-medium"}`}
+                } ${active ? "font-semibold" : "font-medium"}${
+                  showOverflowCount ? " crm-lead-stagebar__button" : ""
+                }`}
               >
-                {label}
+                {overflowSide && showOverflowCount ? (
+                  <>
+                    <span aria-hidden="true">…</span>
+                    <span className="crm-lead-stagebar__count" aria-hidden="true">
+                      {overflowCount}
+                    </span>
+                  </>
+                ) : (
+                  label
+                )}
               </button>
             </span>
           );
@@ -259,18 +322,34 @@ export function FormStatusbar({
 }
 
 /** Две внутренние группы рядом (.o_group). */
-export function FormGroup({ children }: { children: ReactNode }) {
+export function FormGroup({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="grid grid-cols-1 gap-x-[var(--odoo-form-group-gap)] md:grid-cols-2">
+    <div
+      className={`grid grid-cols-1 gap-x-[var(--odoo-form-group-gap)] md:grid-cols-2${className ? ` ${className}` : ""}`}
+    >
       {children}
     </div>
   );
 }
 
 /** Плашка заголовка записи во всю ширину листа. */
-export function FormTitle({ children }: { children: ReactNode }) {
+export function FormTitle({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="-mt-2 mb-4 rounded-[3px] bg-odoo-primary/12 px-0 py-1">
+    <div
+      className={`-mt-2 mb-4 rounded-[3px] bg-odoo-primary/12 px-0 py-1${className ? ` ${className}` : ""}`}
+    >
       <h1 className="text-[24px] font-normal leading-[34px] text-odoo-text">{children}</h1>
     </div>
   );
@@ -387,14 +466,16 @@ export function Notebook({
   tabs,
   active,
   onSelect,
+  className = "",
 }: {
   tabs: { id: string; label: string; content: ReactNode }[];
   active: string;
   onSelect: (id: string) => void;
+  className?: string;
 }) {
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   return (
-    <div className="mt-2.5">
+    <div className={`mt-2.5${className ? ` ${className}` : ""}`}>
       <div className="-mx-4 overflow-x-auto lg:-mx-6">
         <div className="flex border-b border-odoo-border bg-odoo-surface px-4 lg:px-6">
           {tabs.map((tab) => {

@@ -6,7 +6,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it as baseIt } from "vitest";
 
 import { LeadFormPage } from "./LeadFormPage";
 import { setAccessToken, clearTokens } from "@/shared/api/auth";
@@ -68,6 +68,19 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-ui");
 });
 
+type UiView = "old" | "new";
+const TEST_VIEWS: readonly UiView[] = ["old", "new"];
+const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
+
+function it(title: string, run: (view: UiView) => void | Promise<void>) {
+  for (const view of TEST_VIEWS) {
+    baseIt(`${title} [${view} view]`, async () => {
+      localStorage.setItem(UI_VIEW_STORAGE_KEY, view);
+      await run(view);
+    });
+  }
+}
+
 function commonRoutes(me = ME, lead = LEAD) {
   // Важен порядок: более специфичные пути (.../timeline, .../pager, ...)
   // должны идти раньше голого "/crm/leads/10" — у поддельного сервера
@@ -87,7 +100,7 @@ function commonRoutes(me = ME, lead = LEAD) {
   ];
 }
 
-it("предупреждает о дубле ИНН при редактировании существующего лида", async () => {
+it("предупреждает о дубле ИНН при редактировании существующего лида", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...commonRoutes(),
@@ -117,8 +130,12 @@ it("предупреждает о дубле ИНН при редактиров�
 
   renderLead("10");
 
-  await screen.findByText(/уже есть/);
-  expect(screen.getByText(/Пётр Сидоров/)).toBeVisible();
+  const duplicateWarning = await screen.findByRole("alert");
+  expect(duplicateWarning).toHaveTextContent(/уже есть/);
+  expect(duplicateWarning).toHaveTextContent(/Пётр Сидоров/);
+  if (view === "new") expect(duplicateWarning).toHaveClass("nv-alert--warning");
+  // Чужая закрытая карточка остаётся текстовым предупреждением без ссылки.
+  expect(screen.queryByRole("link", { name: "ООО «Вектор»" })).not.toBeInTheDocument();
 
   // Запрос обязан исключать сам редактируемый лид (exclude_id=10).
   await waitFor(() =>
@@ -189,6 +206,8 @@ it("предупреждает об уходе с новой карточки, �
 });
 
 it("смена вида сохраняет черновик лида и прежнюю защиту от ухода со страницы", async () => {
+  // Сценарий всегда начинает со старого вида, затем переключает на новый.
+  localStorage.setItem(UI_VIEW_STORAGE_KEY, "old");
   setAccessToken("токен");
   server = startFakeApi([...commonRoutes(), { path: "/crm/customers/by-inn", response: [] }]);
 

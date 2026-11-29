@@ -16,6 +16,7 @@
  */
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import { CompanyGroup } from "@/features/crm/lead-form/CompanyGroup";
@@ -60,19 +61,21 @@ function renderGroup(props: Props = {}) {
     onOpenTransfer: vi.fn(),
   };
   const view = render(
-    <CompanyGroup
-      name={props.name ?? "ООО Ромашка"}
-      inn={props.inn ?? "7701234567"}
-      sameInn={props.sameInn ?? []}
-      owner={props.owner ?? "Админов Админ"}
-      ownerAvatar={props.ownerAvatar ?? "АА"}
-      isNew={props.isNew ?? false}
-      readOnly={props.readOnly ?? false}
-      isAdmin={props.isAdmin ?? false}
-      isArchived={props.isArchived ?? false}
-      lossReasonName={props.lossReasonName ?? null}
-      {...handlers}
-    />,
+    <MemoryRouter>
+      <CompanyGroup
+        name={props.name ?? "ООО Ромашка"}
+        inn={props.inn ?? "7701234567"}
+        sameInn={props.sameInn ?? []}
+        owner={props.owner ?? "Админов Админ"}
+        ownerAvatar={props.ownerAvatar ?? "АА"}
+        isNew={props.isNew ?? false}
+        readOnly={props.readOnly ?? false}
+        isAdmin={props.isAdmin ?? false}
+        isArchived={props.isArchived ?? false}
+        lossReasonName={props.lossReasonName ?? null}
+        {...handlers}
+      />
+    </MemoryRouter>,
   );
   return { ...view, handlers };
 }
@@ -138,7 +141,18 @@ describe("CompanyGroup", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Это просто предупреждение, сохранить можно.",
     );
+    // Чужой активный лид остаётся публичным предупреждением без ссылки и полей.
+    expect(screen.queryByRole("link", { name: "ООО «Вектор»" })).not.toBeInTheDocument();
     unmount();
+
+    const accessibleDuplicate = renderGroup({
+      sameInn: [{ ...SAME_INN, can_open: true }],
+    });
+    expect(screen.getByRole("link", { name: "ООО «Вектор»" })).toHaveAttribute(
+      "href",
+      "/crm/leads/99",
+    );
+    accessibleDuplicate.unmount();
 
     // Ответственный не заполнен — про него ничего не пишем, лишней запятой нет.
     const second = renderGroup({ sameInn: [{ ...SAME_INN, assigned_to_name: null }] });

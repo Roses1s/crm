@@ -86,6 +86,7 @@ function AttachmentThumb({ file, onOpen }: { file: Attachment; onOpen: () => voi
 
 interface ChatterProps {
   timeline: TimelineEntry[];
+  variant?: "legacy" | "new";
   /** Инициалы текущего сотрудника для редактора новой записи. */
   authorInitials?: string;
   attachments?: Attachment[];
@@ -117,6 +118,7 @@ interface ChatterProps {
 
 export function Chatter({
   timeline,
+  variant = "legacy",
   authorInitials = "Я",
   attachments,
   onSubmit,
@@ -183,9 +185,13 @@ export function Chatter({
   }
 
   return (
-    <div className="flex h-full min-h-[420px] flex-col bg-odoo-bg">
+    <div
+      className={`flex h-full min-h-[420px] flex-col bg-odoo-bg${
+        variant === "new" ? " crm-lead-chatter--new" : ""
+      }`}
+    >
       <div
-        style={CHATTER_INSET_STYLE}
+        style={variant === "new" ? undefined : CHATTER_INSET_STYLE}
         className="flex shrink-0 flex-wrap items-center gap-1 border-b border-odoo-chatter-divider py-2"
       >
         {MODES.map((m) => (
@@ -237,7 +243,10 @@ export function Chatter({
       </div>
 
       {filesOpen && (
-        <div style={CHATTER_INSET_STYLE} className="border-b border-odoo-chatter-divider pb-2">
+        <div
+          style={variant === "new" ? undefined : CHATTER_INSET_STYLE}
+          className="border-b border-odoo-chatter-divider pb-2"
+        >
           <input
             ref={panelInput}
             type="file"
@@ -308,7 +317,10 @@ export function Chatter({
       )}
 
       {searchOpen && (
-        <div style={CHATTER_INSET_STYLE} className="flex items-center gap-1 pb-2">
+        <div
+          style={variant === "new" ? undefined : CHATTER_INSET_STYLE}
+          className="flex items-center gap-1 pb-2"
+        >
           <input
             autoFocus
             value={query}
@@ -330,7 +342,7 @@ export function Chatter({
       )}
 
       <form
-        style={CHATTER_INSET_STYLE}
+        style={variant === "new" ? undefined : CHATTER_INSET_STYLE}
         className="shrink-0 border-b border-odoo-chatter-divider py-3"
         onSubmit={(event) => {
           event.preventDefault();
@@ -441,7 +453,10 @@ export function Chatter({
         </div>
       </form>
 
-      <div style={CHATTER_INSET_STYLE} className="flex-1 overflow-y-auto pb-4">
+      <div
+        style={variant === "new" ? undefined : CHATTER_INSET_STYLE}
+        className="flex-1 overflow-y-auto pb-4"
+      >
         {groups.length === 0 && (
           <p className="py-6 text-center text-[12px] text-odoo-text-light">
             {query ? "Ничего не найдено" : "Пока нет записей"}

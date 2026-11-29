@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { Chatter } from "@/shared/ui/chatter";
 import { renderWithProviders } from "@/test/utils";
-import type { TimelineEntry } from "@/shared/types";
+import type { Attachment, TimelineEntry } from "@/shared/types";
 
 const TIMELINE: TimelineEntry[] = [
   {
@@ -192,6 +192,80 @@ describe("Лента примечаний", () => {
 
     expect(confirm).toHaveBeenCalledWith("Удалить запись о смене этапа?");
     expect(onDeleteEntry).toHaveBeenCalledWith(stageMoved);
+    confirm.mockRestore();
+  });
+
+  it("новая лента сохраняет порядок, поиск, правку, удаление и вложения", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    const onEditNote = vi.fn();
+    const onDeleteEntry = vi.fn();
+    const onUpload = vi.fn();
+    const onPreview = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const file: Attachment = {
+      id: 9,
+      name: "договор.pdf",
+      size: 2048,
+      content_type: "application/pdf",
+      uploaded_by_name: "Мария Иванова",
+      created_at: "2026-09-30T12:00:00+05:00",
+    };
+    const note: TimelineEntry = { ...TIMELINE[0]!, attachments: [file] };
+    const { container } = renderWithProviders(
+      <Chatter
+        variant="new"
+        timeline={[note, TIMELINE[1]!]}
+        attachments={[file]}
+        onSubmit={onSubmit}
+        onEditNote={onEditNote}
+        onDeleteEntry={onDeleteEntry}
+        onUpload={onUpload}
+        onPreview={onPreview}
+        authorInitials="М"
+        currentUserId={7}
+      />,
+    );
+
+    expect(container.querySelector(".crm-lead-chatter--new")).toBeInTheDocument();
+    const newestNote = screen.getByText(/Договорились перезвонить завтра/);
+    const olderHistory = screen.getByText(/Перезвонить/);
+    expect(
+      newestNote.compareDocumentPosition(olderHistory) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Поиск по ленте" }));
+    await user.type(screen.getByPlaceholderText("Искать в ленте…"), "Договорились");
+    expect(screen.getByText(/Договорились перезвонить завтра/)).toBeVisible();
+    expect(screen.queryByText(/Перезвонить/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByTitle("договор.pdf · 2.0 КБ"));
+    expect(onPreview).toHaveBeenCalledWith(file);
+
+    await user.click(screen.getByRole("button", { name: "Изменить примечание" }));
+    const edit = screen.getByRole("textbox", { name: "Изменить примечание" });
+    await user.clear(edit);
+    await user.type(edit, "Обновлённая заметка");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    expect(onEditNote).toHaveBeenCalledWith(2, "Обновлённая заметка");
+
+    await user.click(screen.getByRole("button", { name: "Изменить примечание" }));
+    const upload = screen.getByLabelText("Файлы примечания");
+    const addedFile = new File(["скан"], "скан.pdf", { type: "application/pdf" });
+    await user.upload(upload, addedFile);
+    expect(onUpload).toHaveBeenCalledWith(addedFile, 2);
+    await user.click(screen.getByRole("button", { name: "Отмена" }));
+
+    await user.click(screen.getByRole("button", { name: "Удалить запись" }));
+    expect(confirm).toHaveBeenCalledWith("Удалить эту запись из ленты?");
+    expect(onDeleteEntry).toHaveBeenCalledWith(note);
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Текст внутреннего примечания" }),
+      "Новая запись",
+    );
+    await user.click(screen.getByRole("button", { name: /^Лог$/ }));
+    expect(onSubmit).toHaveBeenCalledWith("Новая запись", []);
     confirm.mockRestore();
   });
 });

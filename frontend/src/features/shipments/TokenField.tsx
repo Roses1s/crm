@@ -12,11 +12,13 @@ export function TokenField({
   onChange,
   id,
   placeholder,
+  className = "",
 }: {
   value: string[];
   onChange: (next: string[]) => void;
   id?: string;
   placeholder?: string;
+  className?: string;
 }) {
   const [draft, setDraft] = useState("");
 
@@ -28,7 +30,7 @@ export function TokenField({
 
   return (
     <div
-      className={`flex w-full flex-wrap items-center gap-1 rounded-[3px] border px-1.5 py-[3px] transition-colors focus-within:border-odoo-focus/60 ${
+      className={`flex w-full flex-wrap items-center gap-1 rounded-[3px] border px-1.5 py-[3px] transition-colors focus-within:border-odoo-focus/60${className ? ` ${className}` : ""} ${
         value.length > 0
           ? "border-transparent bg-odoo-primary-soft/50 hover:bg-odoo-primary-soft/70"
           : "border-transparent bg-transparent hover:border-odoo-border/50"
