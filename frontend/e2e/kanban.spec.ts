@@ -4,7 +4,8 @@ const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 const EMAIL = "playwright@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
 const REFERENCE_WIDTHS = [1568, 1280, 1240, 900, 680, 390] as const;
-const PRIORITY_LEAD = "Тестовый клиент 021";
+const REFERENCE_HEIGHTS = [720, 680] as const;
+const PRIORITY_LEAD = "Тестовый клиент 161";
 
 async function openNewBoard(page: Page) {
   await page.goto("/login");
@@ -121,7 +122,9 @@ async function savePriority(page: Page, card: Locator, priority: number) {
   expect((await response.json()).priority).toBe(priority);
 }
 
-test("новая доска сохраняет фактическую геометрию на контрольных ширинах", async ({ page }) => {
+test("новая доска сохраняет фактическую геометрию на контрольных размерах окна", async ({
+  page,
+}) => {
   await openNewBoard(page);
   const board = page.locator(".crm-kanban-renderer");
   const firstColumn = page.getByTestId("kanban-column-1");
@@ -129,59 +132,81 @@ test("новая доска сохраняет фактическую геоме
   const stageCreator = board.locator(".crm-kanban-stage-creator");
   const firstCard = firstColumn.locator(".crm-lead-card__drag--new").first();
   let expectedCardWidth: number | undefined;
+  let expectedCardHeight: number | undefined;
 
   await expect(firstCard).toBeVisible();
   for (const width of REFERENCE_WIDTHS) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(board).toHaveCSS("column-gap", "10px");
-    expect(await widthOf(firstColumn)).toBe(258);
-    expect(await widthOf(secondColumn)).toBe(258);
-    expect(await widthOf(stageCreator)).toBe(258);
+    for (const height of REFERENCE_HEIGHTS) {
+      await page.setViewportSize({ width, height });
+      await expect(board).toHaveCSS("column-gap", "10px");
+      expect(await widthOf(firstColumn)).toBe(258);
+      expect(await widthOf(secondColumn)).toBe(258);
+      expect(await widthOf(stageCreator)).toBe(258);
 
-    const cardGeometry = await firstCard.evaluate((card) => {
-      const style = getComputedStyle(card);
-      const cards = card.parentElement!;
-      return {
-        cardWidth: card.getBoundingClientRect().width,
-        cardsWidth: cards.clientWidth,
-        marginLeft: Number.parseFloat(style.marginLeft),
-        marginRight: Number.parseFloat(style.marginRight),
-        innerCardWidth: card.querySelector(".crm-lead-card--new")!.getBoundingClientRect().width,
-      };
-    });
-    expect(cardGeometry.marginLeft).toBe(10);
-    expect(cardGeometry.marginRight).toBe(10);
-    expect(cardGeometry.cardWidth + cardGeometry.marginLeft + cardGeometry.marginRight).toBeCloseTo(
-      cardGeometry.cardsWidth,
-      1,
-    );
-    expect(cardGeometry.innerCardWidth).toBeCloseTo(cardGeometry.cardWidth, 1);
-    if (expectedCardWidth === undefined) expectedCardWidth = cardGeometry.cardWidth;
-    expect(cardGeometry.cardWidth).toBeCloseTo(expectedCardWidth, 1);
+      const cardGeometry = await firstCard.evaluate((card) => {
+        const style = getComputedStyle(card);
+        const cards = card.parentElement!;
+        return {
+          cardWidth: card.getBoundingClientRect().width,
+          cardHeight: card.getBoundingClientRect().height,
+          cardsWidth: cards.clientWidth,
+          marginLeft: Number.parseFloat(style.marginLeft),
+          marginRight: Number.parseFloat(style.marginRight),
+          innerCardWidth: card.querySelector(".crm-lead-card--new")!.getBoundingClientRect().width,
+        };
+      });
+      expect(cardGeometry.marginLeft).toBe(10);
+      expect(cardGeometry.marginRight).toBe(10);
+      expect(
+        cardGeometry.cardWidth + cardGeometry.marginLeft + cardGeometry.marginRight,
+      ).toBeCloseTo(cardGeometry.cardsWidth, 1);
+      expect(cardGeometry.innerCardWidth).toBeCloseTo(cardGeometry.cardWidth, 1);
+      if (expectedCardWidth === undefined) expectedCardWidth = cardGeometry.cardWidth;
+      if (expectedCardHeight === undefined) expectedCardHeight = cardGeometry.cardHeight;
+      expect(cardGeometry.cardWidth).toBeCloseTo(expectedCardWidth, 1);
+      expect(cardGeometry.cardHeight).toBeCloseTo(expectedCardHeight, 1);
 
-    await firstCard.scrollIntoViewIfNeeded();
-    const sourceBox = await firstCard.boundingBox();
-    expect(sourceBox).not.toBeNull();
-    await page.mouse.move(sourceBox!.x + 24, sourceBox!.y + 20);
-    await page.mouse.down();
-    await page.mouse.move(sourceBox!.x + 36, sourceBox!.y + 20, { steps: 4 });
-    const overlayCard = page.locator(".crm-lead-card--overlay");
-    await expect(overlayCard).toBeVisible();
-    const overlayWidth = await overlayCard.evaluate((card) =>
-      Number.parseFloat(getComputedStyle(card).width),
-    );
-    expect(overlayWidth).toBeCloseTo(cardGeometry.cardWidth, 1);
-    await page.mouse.up();
-    await expect(overlayCard).toHaveCount(0);
+      await firstCard.scrollIntoViewIfNeeded();
+      const sourceBox = await firstCard.boundingBox();
+      expect(sourceBox).not.toBeNull();
+      await page.mouse.move(sourceBox!.x + 24, sourceBox!.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(sourceBox!.x + 36, sourceBox!.y + 20, { steps: 4 });
+      const overlayCard = page.locator(".crm-lead-card--overlay");
+      await expect(overlayCard).toBeVisible();
+      const overlayGeometry = await overlayCard.evaluate((card) => {
+        const box = card.getBoundingClientRect();
+        return { width: box.width, height: box.height };
+      });
+      expect(overlayGeometry.width).toBeCloseTo(cardGeometry.cardWidth, 1);
+      expect(overlayGeometry.height).toBeCloseTo(cardGeometry.cardHeight, 1);
+      await page.mouse.up();
+      await expect(overlayCard).toHaveCount(0);
 
-    await firstColumn.getByRole("button", { name: "Свернуть этап" }).click();
-    const foldedColumn = page.getByTestId("kanban-column-1");
-    await expect(foldedColumn).toHaveClass(/crm-kanban-column--new-folded/);
-    expect(await widthOf(foldedColumn)).toBe(width > 680 ? 44 : 258);
-    await foldedColumn.click();
-    await expect(page.getByTestId("kanban-column-1")).not.toHaveClass(
-      /crm-kanban-column--new-folded/,
-    );
+      await firstColumn.getByRole("button", { name: "Свернуть этап" }).click();
+      const foldedColumn = page.getByTestId("kanban-column-1");
+      await expect(foldedColumn).toHaveClass(/crm-kanban-column--new-folded/);
+      const foldedGeometry = await foldedColumn.evaluate((column) => {
+        const name = column.querySelector(".crm-kanban-column__folded-name");
+        return {
+          width: column.getBoundingClientRect().width,
+          flexDirection: getComputedStyle(column).flexDirection,
+          writingMode: getComputedStyle(name!).writingMode,
+        };
+      });
+      expect(foldedGeometry.width).toBe(width > 680 ? 44 : 258);
+      if (width > 680) {
+        expect(foldedGeometry.flexDirection).toBe("column");
+        expect(foldedGeometry.writingMode).toBe("vertical-rl");
+      } else {
+        expect(foldedGeometry.flexDirection).toBe("row");
+        expect(foldedGeometry.writingMode).toBe("horizontal-tb");
+      }
+      await foldedColumn.click();
+      await expect(page.getByTestId("kanban-column-1")).not.toHaveClass(
+        /crm-kanban-column--new-folded/,
+      );
+    }
   }
 });
 
@@ -191,7 +216,7 @@ test("звёзды на полной карточке сохраняют и по
   await page.setViewportSize({ width: 1280, height: 900 });
   await openNewBoard(page);
   const card = page
-    .getByTestId("kanban-column-1")
+    .getByTestId("kanban-column-2")
     .locator(`[aria-label="Переместить ${PRIORITY_LEAD}"]`);
   const rating = card.locator(".crm-star-rating--new");
   await expect(card.getByRole("heading", { name: PRIORITY_LEAD })).toBeVisible();
@@ -212,7 +237,7 @@ test("звёзды на полной карточке сохраняют и по
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   const reloadedCard = page
-    .getByTestId("kanban-column-1")
+    .getByTestId("kanban-column-2")
     .locator(`[aria-label="Переместить ${PRIORITY_LEAD}"]`);
   const reloadedRating = reloadedCard.locator(".crm-star-rating--new");
   await expect(reloadedRating).toHaveAttribute("aria-label", "Приоритет: 3 из 3");
@@ -229,7 +254,7 @@ test("звёзды на полной карточке сохраняют и по
   await page.reload();
   await expect(
     page
-      .getByTestId("kanban-column-1")
+      .getByTestId("kanban-column-2")
       .locator(`[aria-label="Переместить ${PRIORITY_LEAD}"] .crm-star-rating--new`),
   ).toHaveAttribute("aria-label", "Приоритет: 0 из 3");
 });
