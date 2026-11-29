@@ -613,6 +613,7 @@ function LeadForm({ id }: { id?: string }) {
           leadId={lead.id}
           leadName={lead.name}
           leadIsLost={lead.is_archived}
+          newView={newView}
           onCancel={() => setTransferOpen(false)}
           onTransferred={() => {
             setTransferOpen(false);
@@ -629,6 +630,7 @@ function LeadForm({ id }: { id?: string }) {
           leadName={lead.name}
           pending={deleteLead.isPending}
           error={deleteError}
+          newView={newView}
           onCancel={() => setDeleteOpen(false)}
           onConfirm={deleteForever}
         />
@@ -638,6 +640,7 @@ function LeadForm({ id }: { id?: string }) {
         <LoseLeadAction
           leadId={lead.id}
           leadName={lead.name}
+          newView={newView}
           onCancel={() => setLoseOpen(false)}
           onLosed={() => {
             setLoseOpen(false);

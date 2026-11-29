@@ -29,6 +29,7 @@ export function Modal({
   children,
   panelClassName = "w-full max-w-md",
   zClassName = "z-50",
+  variant = "default",
 }: {
   /** Название окна для скринридера: произносится при открытии. */
   label: string;
@@ -36,6 +37,8 @@ export function Modal({
   children: ReactNode;
   panelClassName?: string;
   zClassName?: string;
+  /** Новый набор оформления CRM даётся только явно помеченным окнам. */
+  variant?: "default" | "crm-new";
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -78,7 +81,9 @@ export function Modal({
 
   return (
     <div
-      className={`nv-modal-backdrop fixed inset-0 ${zClassName} flex items-center justify-center bg-odoo-overlay/30 p-4`}
+      className={`nv-modal-backdrop fixed inset-0 ${zClassName} flex items-center justify-center bg-odoo-overlay/30 p-4${
+        variant === "crm-new" ? " nv-modal-backdrop--crm-new" : ""
+      }`}
     >
       <div
         ref={panelRef}
@@ -86,7 +91,9 @@ export function Modal({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className={`nv-modal-panel rounded-lg bg-odoo-surface p-4 shadow-lg outline-none ${panelClassName}`}
+        className={`nv-modal-panel rounded-lg bg-odoo-surface p-4 shadow-lg outline-none${
+          variant === "crm-new" ? " nv-modal-panel--crm-new" : ""
+        } ${panelClassName}`}
       >
         {children}
       </div>

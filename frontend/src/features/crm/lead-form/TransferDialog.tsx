@@ -18,6 +18,7 @@ export function TransferDialog({
   leadIsLost = false,
   pending,
   error,
+  newView = false,
   onCancel,
   onConfirm,
 }: {
@@ -27,6 +28,7 @@ export function TransferDialog({
   leadIsLost?: boolean;
   pending: boolean;
   error: string;
+  newView?: boolean;
   onCancel: () => void;
   onConfirm: (userId: number) => void;
 }) {
@@ -41,7 +43,12 @@ export function TransferDialog({
   }, [colleagues, query]);
 
   return (
-    <Modal label="Передача лида" onClose={onCancel}>
+    <Modal
+      label="Передача лида"
+      onClose={onCancel}
+      variant={newView ? "crm-new" : "default"}
+      panelClassName="w-full max-w-md"
+    >
       <div>
         {chosen ? (
           <>

@@ -88,6 +88,7 @@ export function QuickCreateLeadDialog({
     <Modal
       label="Новый лид"
       onClose={onClose}
+      variant={newView ? "crm-new" : "default"}
       panelClassName={`w-full max-w-md${newView ? " crm-quick-create-modal" : ""}`}
     >
       <form

@@ -12,17 +12,24 @@ export function DeleteLeadDialog({
   leadName,
   pending,
   error,
+  newView = false,
   onCancel,
   onConfirm,
 }: {
   leadName: string;
   pending: boolean;
   error: string;
+  newView?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
-    <Modal label="Удаление лида" onClose={onCancel}>
+    <Modal
+      label="Удаление лида"
+      onClose={onCancel}
+      variant={newView ? "crm-new" : "default"}
+      panelClassName="w-full max-w-md"
+    >
       <div>
         <h3 className="text-[15px] font-semibold text-odoo-text">Удалить лид без возврата?</h3>
         <p className="mt-2 text-[13px] leading-relaxed text-odoo-text-muted">

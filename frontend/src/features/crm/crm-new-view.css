@@ -895,7 +895,7 @@ html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__action {
   font-weight: 650;
 }
 
-/* Диалог удаления этапа наследует общий вариант модалки, но держит компактную ширину. */
+/* Диалог этапа использует свою геометрию; общий CRM-вариант модалки ему не назначается. */
 html[data-ui="new"] .crm-stage-delete-dialog {
   max-width: 420px;
   padding: 21px;

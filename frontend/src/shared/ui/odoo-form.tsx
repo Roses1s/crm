@@ -1,5 +1,13 @@
 import { CloudUpload, Undo2 } from "lucide-react";
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 
 /**
  * Примитивы формы в стиле Odoo 17.
@@ -128,6 +136,34 @@ type StatusbarSegment = {
   overflow?: StatusbarOverflowSide;
 };
 
+type StatusbarMenuPosition = { top: number; left: number; width?: number; maxHeight?: number };
+
+function statusbarMenuPosition(
+  rect: DOMRect,
+  side: StatusbarOverflowSide,
+  constrainToViewport: boolean,
+  contentHeight = 260,
+): StatusbarMenuPosition {
+  const gap = 8;
+  const menuWidth = 220;
+  const menuHeight = 260;
+  const width = constrainToViewport
+    ? Math.min(menuWidth, Math.max(1, window.innerWidth - gap * 2))
+    : menuWidth;
+  const requestedLeft = side === "before" ? rect.left : rect.right - width;
+  const left = Math.max(gap, Math.min(requestedLeft, window.innerWidth - width - gap));
+
+  if (!constrainToViewport) return { top: rect.bottom, left };
+
+  const maxHeight = Math.min(menuHeight, contentHeight, Math.max(1, window.innerHeight - gap * 2));
+  const availableBelow = window.innerHeight - rect.bottom - gap;
+  const top =
+    availableBelow >= maxHeight
+      ? rect.bottom
+      : Math.max(gap, Math.min(rect.top - maxHeight, window.innerHeight - maxHeight - gap));
+  return { top, left, width, maxHeight };
+}
+
 /**
  * Цепочка этапов в стиле Odoo: текущий этап остаётся видимым, а скрытые
  * предшествующие и следующие этапы открываются отдельными «…» по краям.
@@ -141,6 +177,7 @@ export function FormStatusbar({
   visibleCount = 5,
   showOverflowCount = false,
   className = "",
+  portalOverflowMenu = false,
 }: {
   items: StatusbarItem[];
   current?: number;
@@ -152,9 +189,14 @@ export function FormStatusbar({
   showOverflowCount?: boolean;
   /** Локальный класс варианта; без него разметка старого вида прежняя. */
   className?: string;
+  /** Унести меню и подложку в body, если панель создаёт containing block. */
+  portalOverflowMenu?: boolean;
 }) {
   const [moreOpen, setMoreOpen] = useState<StatusbarOverflowSide | null>(null);
-  const [morePosition, setMorePosition] = useState<{ top: number; left: number } | null>(null);
+  const [morePosition, setMorePosition] = useState<StatusbarMenuPosition | null>(null);
+  const [moreMenuHeight, setMoreMenuHeight] = useState(260);
+  const overflowButtonRef = useRef<HTMLButtonElement | null>(null);
+  const overflowMenuRef = useRef<HTMLDivElement | null>(null);
   const count = Math.max(1, visibleCount);
   const visibleLength = Math.min(count, items.length);
   const currentIndex = Math.max(
@@ -175,6 +217,109 @@ export function FormStatusbar({
     ...visible.map((item) => ({ key: `stage-${item.id}`, item })),
     ...(after.length > 0 ? [{ key: "after", overflow: "after" as const }] : []),
   ];
+
+  useLayoutEffect(() => {
+    if (!portalOverflowMenu || !moreOpen) return;
+
+    const anchor = overflowButtonRef.current;
+    if (!anchor?.isConnected) {
+      setMoreOpen(null);
+      setMorePosition(null);
+      return;
+    }
+    const measuredHeight = overflowMenuRef.current?.scrollHeight ?? 260;
+    setMoreMenuHeight(measuredHeight);
+    setMorePosition(
+      statusbarMenuPosition(anchor.getBoundingClientRect(), moreOpen, true, measuredHeight),
+    );
+  }, [moreOpen, portalOverflowMenu, moreItems.length]);
+
+  useEffect(() => {
+    if (!portalOverflowMenu || !moreOpen) return;
+
+    const repositionMenu = () => {
+      const anchor = overflowButtonRef.current;
+      if (!anchor?.isConnected) {
+        setMoreOpen(null);
+        setMorePosition(null);
+        return;
+      }
+      setMorePosition(
+        statusbarMenuPosition(
+          anchor.getBoundingClientRect(),
+          moreOpen,
+          true,
+          overflowMenuRef.current?.scrollHeight ?? moreMenuHeight,
+        ),
+      );
+    };
+
+    window.addEventListener("resize", repositionMenu);
+    window.addEventListener("scroll", repositionMenu, true);
+    return () => {
+      window.removeEventListener("resize", repositionMenu);
+      window.removeEventListener("scroll", repositionMenu, true);
+    };
+  }, [moreMenuHeight, moreOpen, portalOverflowMenu]);
+
+  function closeOverflowMenu() {
+    setMoreOpen(null);
+    setMorePosition(null);
+    overflowButtonRef.current = null;
+  }
+
+  const overflowMenu = moreOpen ? (
+    <>
+      <button
+        type="button"
+        aria-label="Закрыть"
+        className={
+          portalOverflowMenu ? "crm-lead-stagebar__scrim fixed inset-0" : "fixed inset-0 z-10"
+        }
+        style={portalOverflowMenu ? { zIndex: 40 } : undefined}
+        onClick={closeOverflowMenu}
+      />
+      <div
+        aria-label="Скрытые этапы"
+        role="group"
+        ref={overflowMenuRef}
+        className={
+          portalOverflowMenu
+            ? "crm-lead-stagebar__menu max-h-[260px] overflow-auto rounded-[3px] border border-odoo-border bg-odoo-surface py-1 shadow-lg"
+            : "z-50 max-h-[260px] min-w-[220px] overflow-auto rounded-[3px] border border-odoo-border bg-odoo-surface py-1 shadow-lg"
+        }
+        style={{
+          position: "fixed",
+          top: morePosition?.top ?? 0,
+          left: morePosition?.left ?? 8,
+          width: morePosition?.width,
+          maxHeight: morePosition?.maxHeight,
+          zIndex: portalOverflowMenu ? 50 : undefined,
+        }}
+      >
+        {moreItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`block w-full px-3 py-1.5 text-left text-[13px] hover:bg-odoo-bg ${
+              item.id === current ? "font-semibold text-odoo-text" : "text-odoo-text"
+            }`}
+            onClick={() => {
+              closeOverflowMenu();
+              onSelect(item.id);
+            }}
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+    </>
+  ) : null;
+
+  const renderedOverflowMenu =
+    portalOverflowMenu && overflowMenu && typeof document !== "undefined"
+      ? createPortal(overflowMenu, document.body)
+      : overflowMenu;
 
   return (
     <div
@@ -220,22 +365,19 @@ export function FormStatusbar({
                 aria-label={overflowSide ? overflowLabel : undefined}
                 onClick={(event) => {
                   if (overflowSide) {
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    const menuWidth = 220;
-                    const requestedLeft =
-                      overflowSide === "before" ? rect.left : rect.right - menuWidth;
-                    const left = Math.max(
-                      8,
-                      Math.min(requestedLeft, window.innerWidth - menuWidth - 8),
+                    if (moreOpen === overflowSide) {
+                      closeOverflowMenu();
+                      return;
+                    }
+                    overflowButtonRef.current = event.currentTarget;
+                    setMorePosition(
+                      statusbarMenuPosition(
+                        event.currentTarget.getBoundingClientRect(),
+                        overflowSide,
+                        portalOverflowMenu,
+                      ),
                     );
-                    setMoreOpen((side) => {
-                      if (side === overflowSide) {
-                        setMorePosition(null);
-                        return null;
-                      }
-                      setMorePosition({ top: rect.bottom, left });
-                      return overflowSide;
-                    });
+                    setMoreOpen(overflowSide);
                   } else if (segment.item) {
                     onSelect(segment.item.id);
                   }
@@ -278,45 +420,10 @@ export function FormStatusbar({
         })}
       </div>
 
-      {/* Меню скрытых этапов — ВНЕ полосы с прокруткой. Внутри неё список
-          обрезался невидимой границей прокрутки (overflow-x-auto режет и по
-          вертикали), и клик по «…» выглядел как «ничего не происходит».
-          Родитель — прилипающая панель, она ничего не режет; список
-          открывается сразу под ней. */}
-      {moreOpen && (
-        <>
-          <button
-            type="button"
-            className="fixed inset-0 z-10"
-            aria-label="Закрыть"
-            onClick={() => setMoreOpen(null)}
-          />
-          <div
-            style={{
-              position: "fixed",
-              top: morePosition?.top ?? 0,
-              left: morePosition?.left ?? 8,
-            }}
-            className="z-50 max-h-[260px] min-w-[220px] overflow-auto rounded-[3px] border border-odoo-border bg-odoo-surface py-1 shadow-lg"
-          >
-            {moreItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`block w-full px-3 py-1.5 text-left text-[13px] hover:bg-odoo-bg ${
-                  item.id === current ? "font-semibold text-odoo-text" : "text-odoo-text"
-                }`}
-                onClick={() => {
-                  setMoreOpen(null);
-                  onSelect(item.id);
-                }}
-              >
-                {item.name}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      {/* Новый вид выносит оба слоя в body: backdrop-filter у прилипающей
+          полосы создаёт containing block для fixed-потомков. Координаты меню
+          пересчитываются при scroll/resize из viewport-rect якорной кнопки. */}
+      {renderedOverflowMenu}
     </div>
   );
 }

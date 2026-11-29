@@ -21,11 +21,13 @@ export function TransferLeadAction({
   leadId,
   leadName,
   leadIsLost,
+  newView = false,
   onCancel,
   onTransferred,
 }: {
   leadId: number;
   leadName: string;
+  newView?: boolean;
   /** Лид сейчас в проигрыше: передача заодно вернёт его на доску
    *  получателя. */
   leadIsLost: boolean;
@@ -50,6 +52,7 @@ export function TransferLeadAction({
       leadIsLost={leadIsLost}
       pending={transferLead.isPending}
       error={error}
+      newView={newView}
       onCancel={onCancel}
       onConfirm={confirm}
     />

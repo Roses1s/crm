@@ -83,6 +83,7 @@ export function QuickCreateShipmentDialog({
     <Modal
       label="Новая заявка"
       onClose={onClose}
+      variant={newView ? "crm-new" : "default"}
       panelClassName={`w-full ${newView ? "max-w-lg crm-quick-shipment-modal" : "max-w-md"}`}
     >
       <form

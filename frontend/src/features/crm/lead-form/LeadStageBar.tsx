@@ -14,7 +14,8 @@ import type { Stage } from "@/shared/types";
  * - «Создать заявку» — только у сохранённого непроигранного лида;
  * - у проигранного лида — «Восстановить» владельцу и «Взять себе» остальным,
  *   кнопка блокируется, пока идёт восстановление;
- * - «Проигрыш» — только у активного лида, без блокировки;
+ * - в legacy-варианте «Проигрыш» остаётся у активного лида без блокировки;
+ *   в новом варианте действие доступно только из меню шапки «Действия»;
  * - этапы блокируются, пока идёт сохранение или карточка открыта только
  *   для чтения
  *   (`saving || readOnly`): страница передаёт оба признака отдельно, правило
@@ -73,6 +74,7 @@ export function LeadStageBar({
         visibleCount={variant === "new" ? 6 : 5}
         showOverflowCount={variant === "new"}
         className={variant === "new" ? "crm-lead-stagebar" : ""}
+        portalOverflowMenu={variant === "new"}
         left={
           !isNew ? (
             <>
@@ -98,13 +100,15 @@ export function LeadStageBar({
                   {restorePending ? "Восстанавливаем…" : isOwner ? "Восстановить" : "Взять себе"}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={onLose}
-                  className="h-[30px] rounded-[4px] border border-odoo-border bg-odoo-surface px-3 text-[13px] text-odoo-text transition-colors hover:bg-odoo-bg disabled:opacity-60"
-                >
-                  Проигрыш
-                </button>
+                variant === "legacy" && (
+                  <button
+                    type="button"
+                    onClick={onLose}
+                    className="h-[30px] rounded-[4px] border border-odoo-border bg-odoo-surface px-3 text-[13px] text-odoo-text transition-colors hover:bg-odoo-bg disabled:opacity-60"
+                  >
+                    Проигрыш
+                  </button>
+                )
               )}
             </>
           ) : null

@@ -7,8 +7,8 @@ import { useLoseLead } from "@/shared/api/hooks";
 /**
  * «Отметить проигрышем»: окно выбора причины и сам запрос к серверу.
  *
- * Страница владеет только тем, открыто ли окно: открыть его можно и из меню
- * «Действия», и кнопкой в полосе этапов, а состояние должно быть одно. Запрос,
+ * Страница владеет только тем, открыто ли окно: открыть его можно из меню
+ * «Действия» или (в legacy-виде) кнопкой полосы этапов. Запрос,
  * текст ошибки и блокировка кнопки на время отправки живут здесь: когда окно
  * закрывается, страница размонтирует компонент — и прошлая ошибка уходит
  * вместе с ним, то есть чистое окно при следующем открытии получается само.
@@ -16,11 +16,13 @@ import { useLoseLead } from "@/shared/api/hooks";
 export function LoseLeadAction({
   leadId,
   leadName,
+  newView = false,
   onCancel,
   onLosed,
 }: {
   leadId: number;
   leadName: string;
+  newView?: boolean;
   /** «Отмена» или Escape: просто закрыть окно. */
   onCancel: () => void;
   /** Лид отмечен проигранным: страница закрывает окно и уводит на
@@ -48,6 +50,7 @@ export function LoseLeadAction({
       leadName={leadName}
       pending={loseLead.isPending}
       error={error}
+      newView={newView}
       onCancel={onCancel}
       onConfirm={confirm}
     />

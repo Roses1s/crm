@@ -1053,14 +1053,14 @@ html[data-ui="new"] .nv-alert--info {
   color: var(--nv-info);
 }
 
-/* Модалка и уведомление получают размеры итогового компактного каскада. */
-html[data-ui="new"] .nv-modal-backdrop {
+/* Компактный каскад — только у явно выбранных окон карточки лида/быстрого создания. */
+html[data-ui="new"] .nv-modal-backdrop.nv-modal-backdrop--crm-new {
   padding: 24px;
   background: color-mix(in srgb, var(--nv-ink) 42%, transparent);
   backdrop-filter: blur(4px);
 }
 
-html[data-ui="new"] .nv-modal-panel {
+html[data-ui="new"] .nv-modal-panel.nv-modal-panel--crm-new {
   width: 100%;
   max-width: 480px;
   border: 1px solid var(--nv-line);
@@ -1111,12 +1111,12 @@ html[data-ui="new"] .nv-toast svg {
 }
 
 @media (max-width: 680px) {
-  html[data-ui="new"] .nv-modal-backdrop {
+  html[data-ui="new"] .nv-modal-backdrop.nv-modal-backdrop--crm-new {
     align-items: flex-end;
     padding: 10px;
   }
 
-  html[data-ui="new"] .nv-modal-panel {
+  html[data-ui="new"] .nv-modal-panel.nv-modal-panel--crm-new {
     max-width: 100%;
     border-radius: var(--nv-r-3) var(--nv-r-3) 0 0;
   }
