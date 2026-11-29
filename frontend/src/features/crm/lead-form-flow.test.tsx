@@ -167,6 +167,15 @@ function it(title: string, run: (view: UiView) => void | Promise<void>) {
   }
 }
 
+async function openLoseDialogFromEntry(user: ReturnType<typeof userEvent.setup>, view: UiView) {
+  if (view === "new") {
+    await user.click(screen.getByRole("button", { name: "Действия" }));
+    await user.click(screen.getByRole("button", { name: "Отметить проигрышем" }));
+  } else {
+    await user.click(screen.getByRole("button", { name: "Проигрыш" }));
+  }
+}
+
 function renderLead(id: string) {
   return renderWithDataRouter(
     <ToastProvider>
@@ -651,7 +660,7 @@ it("неудачная смена этапа откатывает полосу �
   expect(router.state.location.pathname).toBe("/crm/leads/10");
 });
 
-it("проигрыш не отправится без выбранной причины", async () => {
+it("проигрыш не отправится без выбранной причины", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([...leadRoutes(), { path: "/crm/loss-reasons", response: LOSS_REASONS }]);
 
@@ -659,7 +668,7 @@ it("проигрыш не отправится без выбранной при�
   const { router } = renderLead("10");
   await screen.findAllByDisplayValue("ООО Ромашка");
 
-  await user.click(screen.getByRole("button", { name: "Проигрыш" }));
+  await openLoseDialogFromEntry(user, view);
   await screen.findByText("Перестал возить");
 
   const confirm = screen.getByRole("button", { name: "Отметить проигрышем" });
@@ -671,7 +680,7 @@ it("проигрыш не отправится без выбранной при�
   expect(router.state.location.pathname).toBe("/crm/leads/10");
 });
 
-it("проигрыш с причиной: POST с причиной и возврат на доску", async () => {
+it("проигрыш с причиной: POST с причиной и возврат на доску", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...leadRoutes(),
@@ -683,7 +692,7 @@ it("проигрыш с причиной: POST с причиной и возвр
   const { router } = renderLead("10");
   await screen.findAllByDisplayValue("ООО Ромашка");
 
-  await user.click(screen.getByRole("button", { name: "Проигрыш" }));
+  await openLoseDialogFromEntry(user, view);
   await user.click(await screen.findByRole("radio", { name: "Перестал возить" }));
   const confirm = screen.getByRole("button", { name: "Отметить проигрышем" });
   await waitFor(() => expect(confirm).toBeEnabled());
@@ -697,7 +706,7 @@ it("проигрыш с причиной: POST с причиной и возвр
   expect(router.state.location.pathname).toBe("/crm");
 });
 
-it("ошибка проигрыша остаётся в диалоге, карточка никуда не уезжает", async () => {
+it("ошибка проигрыша остаётся в диалоге, карточка никуда не уезжает", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...leadRoutes(),
@@ -714,7 +723,7 @@ it("ошибка проигрыша остаётся в диалоге, карт
   const { router } = renderLead("10");
   await screen.findAllByDisplayValue("ООО Ромашка");
 
-  await user.click(screen.getByRole("button", { name: "Проигрыш" }));
+  await openLoseDialogFromEntry(user, view);
   await user.click(await screen.findByRole("radio", { name: "Перестал возить" }));
   await user.click(screen.getByRole("button", { name: "Отметить проигрышем" }));
 
@@ -1316,7 +1325,7 @@ it("«Новый» в шапке открывает окно нового лид
   expect(countCalls("POST", "/crm/leads")).toBe(0);
 });
 
-it("«Действия → Отметить проигрышем» открывает окно проигрыша и не меняет лид", async () => {
+it("«Действия → Отметить проигрышем» открывает окно проигрыша и не меняет лид", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...leadRoutes(),
@@ -1330,10 +1339,21 @@ it("«Действия → Отметить проигрышем» открыв�
   const { router } = renderLead("10");
   await screen.findAllByDisplayValue("ООО Ромашка");
 
+  if (view === "new") {
+    expect(screen.queryByRole("button", { name: "Проигрыш" })).not.toBeInTheDocument();
+  } else {
+    expect(screen.getByRole("button", { name: "Проигрыш" })).toBeVisible();
+  }
+
   await user.click(screen.getByRole("button", { name: "Действия" }));
   await user.click(screen.getByRole("button", { name: "Отметить проигрышем" }));
 
-  expect(await screen.findByRole("dialog", { name: "Отметка проигрыша" })).toBeVisible();
+  const dialog = await screen.findByRole("dialog", { name: "Отметка проигрыша" });
+  expect(dialog).toBeVisible();
+  if (view === "new") {
+    expect(dialog).toHaveClass("nv-modal-panel--crm-new");
+    expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
+  }
   // Открытие окна ничего не решает: лид остаётся активным, запись не уходит.
   expect(countCalls("POST", "/crm/leads/10/lose")).toBe(0);
   expect(writeCalls()).toHaveLength(0);
@@ -1559,7 +1579,7 @@ it("«Создать заявку» в полосе этапов открыва�
   const dialog = await screen.findByRole("dialog", { name: "Новая заявка" });
   expect(dialog).toBeVisible();
   if (view === "new") {
-    expect(dialog).toHaveClass("crm-quick-shipment-modal");
+    expect(dialog).toHaveClass("crm-quick-shipment-modal", "nv-modal-panel--crm-new");
     expect(dialog.querySelector(".crm-quick-shipment--new")).toBeInTheDocument();
   }
   // Окно нового лида — другое действие: кнопки не должны путать окна.
@@ -1622,7 +1642,7 @@ it("у новой карточки в полосе этапов нет кноп�
   expect(screen.getByRole("button", { name: "Новый" })).toBeVisible();
 });
 
-it("«Проигрыш» в полосе этапов стирает прошлую ошибку", async () => {
+it("вход к проигрышу стирает прошлую ошибку перед повторным открытием", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([
     ...leadRoutes(),
@@ -1640,7 +1660,7 @@ it("«Проигрыш» в полосе этапов стирает прошл�
   await screen.findAllByDisplayValue("ООО Ромашка");
 
   // Первая попытка: сервер отказывает, ошибка остаётся в окне.
-  await user.click(screen.getByRole("button", { name: "Проигрыш" }));
+  await openLoseDialogFromEntry(user, view);
   let dialog = await screen.findByRole("dialog", { name: "Отметка проигрыша" });
   await user.click(await screen.findByRole("radio", { name: "Перестал возить" }));
   await user.click(within(dialog).getByRole("button", { name: "Отметить проигрышем" }));
@@ -1652,8 +1672,8 @@ it("«Проигрыш» в полосе этапов стирает прошл�
     expect(screen.queryByRole("dialog", { name: "Отметка проигрыша" })).not.toBeInTheDocument(),
   );
 
-  // Кнопка в полосе открывает окно заново и стирает прежнюю ошибку.
-  await user.click(screen.getByRole("button", { name: "Проигрыш" }));
+  // Точка входа текущего вида открывает окно заново и стирает прежнюю ошибку.
+  await openLoseDialogFromEntry(user, view);
   dialog = await screen.findByRole("dialog", { name: "Отметка проигрыша" });
   expect(within(dialog).queryByText("Причина не найдена")).not.toBeInTheDocument();
   expect(countCalls("POST", "/crm/leads/10/lose")).toBe(1);
@@ -1675,6 +1695,7 @@ it("пока карточка сохраняется, этапы заблоки�
   const user = userEvent.setup();
   renderLead("10");
   const name = await screen.findByRole("textbox", { name: "Название лида" });
+  await waitFor(() => expect(name).toBeEnabled());
 
   await user.clear(name);
   await user.type(name, "ООО Ромашка плюс");

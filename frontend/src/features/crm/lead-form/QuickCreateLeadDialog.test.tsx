@@ -156,7 +156,7 @@ describe("Быстрое создание лида", () => {
     });
 
     const dialog = screen.getByRole("dialog", { name: "Новый лид" });
-    expect(dialog).toHaveClass("crm-quick-create-modal");
+    expect(dialog).toHaveClass("crm-quick-create-modal", "nv-modal-panel--crm-new");
     expect(container.querySelector(".crm-quick-create--new")).toBeInTheDocument();
     expect(screen.getAllByRole("textbox")).toHaveLength(4);
     for (const label of ["Название компании", "ИНН", "Контакт логиста", "Телефон логиста"]) {

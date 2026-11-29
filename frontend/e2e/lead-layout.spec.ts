@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 const EMAIL = "playwright@crmdetroid.ru";
@@ -81,7 +81,7 @@ async function openNewLead(page: Page) {
   await page.goto(`/crm/leads/${LEAD_ID}`);
   const leadResponse = await leadResponsePromise;
   expect(leadResponse.ok()).toBe(true);
-  const rawLead = await leadResponse.json();
+  const rawLead = (await leadResponse.json()) as Record<string, unknown>;
   expect(rawLead).toMatchObject({ id: LEAD_ID, name: "Тестовый клиент 161" });
   await expect(page.locator(".crm-lead-workspace--new")).toBeVisible();
   const leadTitle = page.getByRole("textbox", { name: "Название лида" });
@@ -117,6 +117,8 @@ async function openNewLead(page: Page) {
       timeline.append(entry);
     }
   });
+
+  return rawLead;
 }
 
 async function resetScrollPositions(page: Page) {
@@ -128,6 +130,184 @@ async function resetScrollPositions(page: Page) {
     if (timeline) timeline.scrollTop = 0;
   });
 }
+
+async function expectMenuInsideViewport(page: Page, menu: Locator) {
+  const box = await menu.boundingBox();
+  if (!box) throw new Error("Меню скрытых этапов не имеет видимой геометрии");
+  const viewport = await page.evaluate(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }));
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+  expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
+}
+
+async function expectMenuTracksAnchor(page: Page, menu: Locator, anchor: Locator) {
+  await expect
+    .poll(async () => {
+      const menuBox = await menu.boundingBox();
+      const anchorBox = await anchor.boundingBox();
+      return menuBox && anchorBox
+        ? Math.abs(menuBox.y - (anchorBox.y + anchorBox.height))
+        : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThan(2);
+  await expectMenuInsideViewport(page, menu);
+}
+
+test("меню скрытых этапов открывается, остаётся в окне и выбирает этап после прокрутки", async ({
+  page,
+}) => {
+  const lead = await openNewLead(page);
+  const selectedStages: number[] = [];
+  const initialStageId = Number(lead.stage_id);
+  const initialStageName = String(lead.stage_name);
+
+  // Смены этапов получают успешный тестовый ответ: дополнительный этап есть
+  // только в GET-фикстуре, а тестовая БД от выбора не меняется.
+  await page.route(`**/api/v1/crm/leads/${LEAD_ID}`, async (route) => {
+    if (route.request().method() !== "PATCH") {
+      await route.fallback();
+      return;
+    }
+
+    const payload = route.request().postDataJSON() as { stage_id: number };
+    selectedStages.push(payload.stage_id);
+    const stageName =
+      payload.stage_id === 105
+        ? "Тестовый этап 8"
+        : payload.stage_id === initialStageId
+          ? initialStageName
+          : null;
+    if (!stageName) throw new Error(`Неожиданный этап ${payload.stage_id}`);
+
+    await route.fulfill({
+      status: 200,
+      json: {
+        ...lead,
+        stage_id: payload.stage_id,
+        stage_name: stageName,
+        updated_at: new Date(Date.now() + selectedStages.length * 1_000).toISOString(),
+      },
+    });
+  });
+
+  await page.setViewportSize({ width: 1568, height: 720 });
+  await resetScrollPositions(page);
+  const main = page.locator(".crm-lead-workspace--new > main");
+  await main.evaluate((element) => {
+    element.scrollTop = 220;
+  });
+
+  const nextStages = page.getByRole("button", { name: "Следующие этапы" });
+  await expect(nextStages).toBeVisible();
+  await nextStages.click();
+  const desktopMenu = page.getByRole("group", { name: "Скрытые этапы" });
+  await expect(desktopMenu).toBeVisible();
+  await expectMenuInsideViewport(page, desktopMenu);
+  await expectMenuTracksAnchor(page, desktopMenu, nextStages);
+
+  // Прокручиваем вложенную колонку при открытом меню: оно остаётся выровнено
+  // с кнопкой-якорем, а координаты остаются в пределах viewport.
+  await main.evaluate((element) => {
+    element.scrollTop = 320;
+  });
+  await expectMenuTracksAnchor(page, desktopMenu, nextStages);
+  await desktopMenu.getByRole("button", { name: "Тестовый этап 8" }).click();
+  await expect(desktopMenu).toHaveCount(0);
+  await expect(page.locator('.crm-lead-stagebar button[aria-current="step"]')).toHaveText(
+    "Тестовый этап 8",
+  );
+  await expect.poll(() => selectedStages).toEqual([105]);
+
+  // На телефоне открываем «Предыдущие этапы»: выбранный скрытый этап
+  // появляется в меню слева, несмотря на горизонтальную прокрутку полосы.
+  await page.setViewportSize({ width: 390, height: 680 });
+  await resetScrollPositions(page);
+  const segments = page.locator(".crm-lead-stagebar__segments");
+  await segments.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  const previousStages = page.getByRole("button", { name: "Предыдущие этапы" });
+  await expect(previousStages).toBeVisible();
+  await previousStages.click();
+  const mobileMenu = page.getByRole("group", { name: "Скрытые этапы" });
+  await expect(mobileMenu).toBeVisible();
+  await expectMenuInsideViewport(page, mobileMenu);
+
+  const triggerBox = await previousStages.boundingBox();
+  if (!triggerBox) throw new Error("Не найдена мобильная кнопка скрытых этапов");
+  const scrollBy = Math.min(32, Math.max(1, triggerBox.y - 12));
+  await page.evaluate((delta) => window.scrollBy(0, delta), scrollBy);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expectMenuTracksAnchor(page, mobileMenu, previousStages);
+
+  await mobileMenu.getByRole("button", { name: initialStageName, exact: true }).click();
+  await expect(mobileMenu).toHaveCount(0);
+  await expect(page.locator('.crm-lead-stagebar button[aria-current="step"]')).toHaveText(
+    initialStageName,
+  );
+  await expect.poll(() => selectedStages).toEqual([105, initialStageId]);
+});
+
+test("постороннее окно администрирования сохраняет оформление без варианта CRM-диалога", async ({
+  page,
+}) => {
+  await openNewLead(page); // загружает CSS карточки, включая правила для её модалок
+  await page.goto("/admin/users");
+  await expect(page.getByRole("heading", { name: "Пользователи" })).toBeVisible();
+  await page.getByRole("button", { name: "Создать", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Карточка сотрудника" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toHaveClass(/nv-modal-panel--crm-new/);
+  await expect(dialog.locator("..")).not.toHaveClass(/nv-modal-backdrop--crm-new/);
+
+  const modalAppearance = () =>
+    dialog.evaluate((panel) => {
+      const panelStyle = getComputedStyle(panel);
+      const backdropStyle = getComputedStyle(panel.parentElement!);
+      const headingStyle = getComputedStyle(panel.querySelector("h3")!);
+      const inputStyle = getComputedStyle(panel.querySelector("input")!);
+      return {
+        panel: {
+          borderColor: panelStyle.borderTopColor,
+          borderWidth: panelStyle.borderTopWidth,
+          borderRadius: panelStyle.borderTopLeftRadius,
+          background: panelStyle.backgroundColor,
+          shadow: panelStyle.boxShadow,
+          maxWidth: panelStyle.maxWidth,
+          padding: panelStyle.padding,
+        },
+        backdrop: {
+          padding: backdropStyle.padding,
+          background: backdropStyle.backgroundColor,
+          filter: backdropStyle.backdropFilter,
+          alignment: backdropStyle.alignItems,
+        },
+        heading: {
+          color: headingStyle.color,
+          size: headingStyle.fontSize,
+          weight: headingStyle.fontWeight,
+          letterSpacing: headingStyle.letterSpacing,
+        },
+        input: {
+          borderColor: inputStyle.borderColor,
+          borderRadius: inputStyle.borderTopLeftRadius,
+          background: inputStyle.backgroundColor,
+        },
+      };
+    });
+
+  const newViewAppearance = await modalAppearance();
+  await page.locator("html").evaluate((root) => root.setAttribute("data-ui", "old"));
+  const previousAppearance = await modalAppearance();
+  await page.locator("html").evaluate((root) => root.setAttribute("data-ui", "new"));
+  expect(newViewAppearance).toEqual(previousAppearance);
+});
 
 test("карточка лида сохраняет геометрию, прокрутку и доступность в контрольных viewport", async ({
   page,

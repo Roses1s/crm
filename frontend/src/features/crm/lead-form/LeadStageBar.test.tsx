@@ -196,6 +196,7 @@ describe("LeadStageBar", () => {
     const { container } = renderBar({ stages, variant: "new" });
 
     expect(container.querySelector(".crm-lead-stagebar")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Проигрыш" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Упаковка" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Закрыто" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Следующие этапы" })).toHaveTextContent("1");

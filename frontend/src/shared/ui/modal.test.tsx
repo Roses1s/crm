@@ -3,7 +3,7 @@ import { Modal } from "./modal";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 function Harness() {
   const [open, setOpen] = useState(false);
@@ -22,6 +22,37 @@ function Harness() {
     </>
   );
 }
+
+afterEach(() => {
+  document.documentElement.removeAttribute("data-ui");
+});
+
+it("обычная модалка сохраняет базовые классы без варианта нового вида", () => {
+  document.documentElement.dataset.ui = "new";
+  renderWithProviders(
+    <Modal label="Постороннее окно" onClose={() => undefined}>
+      <h3>Без специального варианта</h3>
+    </Modal>,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Постороннее окно" });
+  expect(dialog).toHaveClass("nv-modal-panel", "rounded-lg", "bg-odoo-surface", "p-4");
+  expect(dialog).not.toHaveClass("nv-modal-panel--crm-new");
+  expect(dialog.parentElement).not.toHaveClass("nv-modal-backdrop--crm-new");
+});
+
+it("явный вариант CRM-диалога помечает панель и её подложку", () => {
+  document.documentElement.dataset.ui = "new";
+  renderWithProviders(
+    <Modal label="Диалог лида" onClose={() => undefined} variant="crm-new">
+      <h3>Вариант явно выбран</h3>
+    </Modal>,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Диалог лида" });
+  expect(dialog).toHaveClass("nv-modal-panel--crm-new");
+  expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
+});
 
 it("модальное окно — настоящий диалог (Ф-04): семантика, фокус, Esc", async () => {
   const user = userEvent.setup();
