@@ -512,6 +512,8 @@ html[data-ui="new"] .crm-star-rating--new > span[data-selected="true"] {
 }
 
 html[data-ui="new"] .crm-star-rating--new .crm-star-rating__button {
+  position: relative;
+  z-index: 1;
   display: inline-grid;
   width: 17px;
   height: 20px;

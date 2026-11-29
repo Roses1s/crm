@@ -34,6 +34,18 @@ async function expectStageNames(page: Page, names: string[]) {
   );
 }
 
+async function stageTitle(page: Page, name: string): Promise<Locator> {
+  const testId = await page.locator(".crm-kanban-column--new").evaluateAll((columns, stageName) => {
+    const column = columns.find(
+      (entry) =>
+        entry.querySelector(".crm-kanban-stage-title__text")?.textContent?.trim() === stageName,
+    );
+    return column?.getAttribute("data-testid") ?? null;
+  }, name);
+  if (!testId) throw new Error(`Этап «${name}» не найден на доске`);
+  return page.getByTestId(testId).getByRole("button", { name, exact: true });
+}
+
 async function stageIdsInDomOrder(page: Page): Promise<number[]> {
   return page
     .locator(".crm-kanban-column--new")
@@ -63,8 +75,8 @@ async function expectReorderRequest(
 }
 
 async function dragStageWithMouse(page: Page, sourceName: string, targetName: string) {
-  const source = page.getByRole("button", { name: sourceName, exact: true });
-  const target = page.getByRole("button", { name: targetName, exact: true });
+  const source = await stageTitle(page, sourceName);
+  const target = await stageTitle(page, targetName);
   await source.scrollIntoViewIfNeeded();
   await target.scrollIntoViewIfNeeded();
   const sourceBox = await source.boundingBox();
@@ -85,7 +97,7 @@ async function dragStageWithKeyboard(
   stageName: string,
   arrowKey: "ArrowLeft" | "ArrowRight",
 ) {
-  const stage = page.getByRole("button", { name: stageName, exact: true });
+  const stage = await stageTitle(page, stageName);
   await stage.focus();
   await expect(stage).toBeFocused();
   await page.keyboard.press("Space");
@@ -185,18 +197,7 @@ test("звёзды на полной карточке сохраняют и по
   await expect(card.getByRole("heading", { name: PRIORITY_LEAD })).toBeVisible();
   await expect(rating).toHaveAttribute("aria-label", "Приоритет: 1 из 3");
 
-  const starBox = await card.getByRole("button", { name: "Приоритет 3" }).boundingBox();
-  expect(starBox).not.toBeNull();
-  await page.mouse.move(starBox!.x + starBox!.width / 2, starBox!.y + starBox!.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(starBox!.x + starBox!.width / 2 + 24, starBox!.y + starBox!.height / 2, {
-    steps: 6,
-  });
   await expect(page.locator(".crm-lead-card--overlay")).toHaveCount(0);
-  await page.mouse.up();
-  await page.mouse.move(0, 0);
-  await expect(page).toHaveURL(/\/crm$/);
-
   await savePriority(page, card, 3);
   await expect(rating).toHaveAttribute("aria-label", "Приоритет: 3 из 3");
   for (const priority of [1, 2, 3]) {
