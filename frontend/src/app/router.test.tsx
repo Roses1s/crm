@@ -41,6 +41,8 @@ afterEach(() => {
   modules = undefined;
   server?.restore();
   server = undefined;
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-ui");
   window.history.replaceState({}, "", "/");
 });
 
@@ -59,7 +61,8 @@ async function loadModules() {
 
 type AppModules = Awaited<ReturnType<typeof loadModules>>;
 
-it("неизвестный адрес ведёт в лаунчер, а /admin — на вложенный список пользователей", async () => {
+it("сохраняет старый лаунчер и включает новую навигацию на защищённых маршрутах", async () => {
+  localStorage.setItem("crm.ui.1.v1", "new");
   window.history.replaceState({}, "", "/unknown-page");
   server = startFakeApi([
     { path: "/auth/me", response: ADMIN },
@@ -69,14 +72,28 @@ it("неизвестный адрес ведёт в лаунчер, а /admin �
 
   const app = await loadModules();
   app.auth.setAccessToken("тестовый-токен");
-  app.render(
+  const rendered = app.render(
     <app.Providers>
       <app.AppRouter />
     </app.Providers>,
   );
 
-  expect(await app.screen.findByRole("heading", { name: "Приложения" })).toBeVisible();
+  const launcherHeading = await app.screen.findByRole("heading", { name: "Приложения" });
+  expect(launcherHeading).toBeVisible();
   expect(window.location.pathname).toBe("/");
+  const legacyNavigation = rendered.container.querySelector("nav");
+  expect(legacyNavigation).not.toBeNull();
+  expect(app.within(legacyNavigation!).getByRole("link", { name: "CRM" })).toHaveAttribute(
+    "href",
+    "/crm",
+  );
+  expect(
+    app.screen.queryByRole("navigation", { name: "Основные разделы" }),
+  ).not.toBeInTheDocument();
+  expect(rendered.container.querySelector(".crm-app-shell")).toHaveAttribute(
+    "data-shell-mode",
+    "legacy",
+  );
 
   const user = userEvent.setup();
   const adminApp = await app.screen.findByRole("link", { name: /^Администрирование/ });
@@ -84,5 +101,13 @@ it("неизвестный адрес ведёт в лаунчер, а /admin �
 
   expect(await app.screen.findByRole("heading", { name: "Пользователи" })).toBeVisible();
   expect(window.location.pathname).toBe("/admin/users");
+  expect(rendered.container.querySelector(".crm-app-shell")).toHaveAttribute(
+    "data-shell-mode",
+    "new",
+  );
+  const primaryNavigation = app.screen.getByRole("navigation", { name: "Основные разделы" });
+  expect(
+    app.within(primaryNavigation).getByRole("link", { name: "Администрирование" }),
+  ).toHaveAttribute("aria-current", "page");
   expect(server?.called("GET", "/admin/users")).toBe(true);
 }, 15_000);

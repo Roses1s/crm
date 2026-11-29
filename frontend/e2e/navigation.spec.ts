@@ -77,6 +77,55 @@ for (const view of UI_VIEWS) {
   });
 }
 
+test("новая оболочка сохраняет сворачивание и удерживает фокус в мобильном меню", async ({
+  page,
+}) => {
+  await selectUiView(page, "new");
+  await signIn(page, "new");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/crm");
+
+  const primaryNavigation = page.getByRole("navigation", { name: "Основные разделы" });
+  await expect(primaryNavigation).toBeVisible();
+  await expect(page.getByRole("link", { name: "CRM", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.locator(".nv-control-panel")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Новый" })).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Свернуть меню" }).click();
+  const sidebar = page.locator(".nv-shell-sidebar");
+  await expect(sidebar).toHaveAttribute("data-collapsed", "true");
+  await expect(sidebar).toHaveCSS("width", "68px");
+  await expect(sidebar.locator(".nv-shell-brand__copy")).toHaveCSS("display", "none");
+  await expect
+    .poll(() => page.evaluate((key) => window.localStorage.getItem(key), "crm.sidebar.1.v1"))
+    .toBe("collapsed");
+
+  await page.reload();
+  await expect(page.locator(".nv-shell-sidebar")).toHaveAttribute("data-collapsed", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const openMenu = page.getByRole("button", { name: "Открыть меню" });
+  await openMenu.click();
+  const drawer = page.getByRole("dialog", { name: "Навигация CRM" });
+  await expect(drawer).toHaveAttribute("aria-modal", "true");
+  const brandLink = drawer.locator(".nv-shell-brand__link");
+  const lastNavigationLink = drawer
+    .getByRole("navigation", { name: "Основные разделы" })
+    .getByRole("link")
+    .last();
+  await expect(brandLink).toBeFocused();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(lastNavigationLink).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(brandLink).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).not.toBeVisible();
+  await expect(openMenu).toBeFocused();
+});
+
 test("переключение вида не теряет черновик новой карточки и сохраняет защиту перехода", async ({
   page,
 }) => {

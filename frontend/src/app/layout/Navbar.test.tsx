@@ -30,7 +30,14 @@ vi.mock("@/shared/lib/theme", () => ({
   useTheme: () => "dark",
 }));
 
+const ORIGINAL_INNER_WIDTH = window.innerWidth;
+
 afterEach(() => {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: ORIGINAL_INNER_WIDTH,
+  });
+  window.dispatchEvent(new Event("resize"));
   vi.restoreAllMocks();
   mockedUser.data.id = 1;
   mockedUser.data.role = "manager";
@@ -256,6 +263,11 @@ describe("меню профиля", () => {
     expect(draft).toHaveValue("Неотправленный черновик");
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(document.documentElement).toHaveAttribute("data-ui", "new");
+
+    await user.click(screen.getByRole("switch", { name: "Новый вид" }));
+    expect(draft).toHaveValue("Неотправленный черновик");
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(document.documentElement).toHaveAttribute("data-ui", "old");
   });
 
   it("закрывает мобильное меню отдельной кнопкой-фоном", async () => {
@@ -267,5 +279,109 @@ describe("меню профиля", () => {
 
     await user.click(screen.getByRole("button", { name: "Закрыть меню нажатием на фон" }));
     expect(screen.queryByRole("dialog", { name: "Навигационное меню" })).not.toBeInTheDocument();
+  });
+
+  it("в новом виде показывает настоящие разделы и сохраняет сворачивание панели", async () => {
+    localStorage.setItem("crm.ui.1.v1", "new");
+    const user = userEvent.setup();
+    const app = renderWithProviders(
+      <AppShell>
+        <main>Содержимое CRM</main>
+      </AppShell>,
+      { route: "/customers" },
+    );
+
+    const navigation = screen.getByRole("navigation", { name: "Основные разделы" });
+    expect(document.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
+    expect(navigation).toBeVisible();
+    expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute("href", "/crm");
+    expect(screen.getByRole("link", { name: "Клиенты" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Заявки" })).toHaveAttribute("href", "/shipments");
+    expect(screen.getByRole("link", { name: "Бухгалтерия" })).toHaveAttribute(
+      "href",
+      "/accounting",
+    );
+    expect(screen.queryByRole("link", { name: "Администрирование" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Приложения" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: "Новый" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Свернуть меню" }));
+    expect(document.querySelector(".nv-shell-sidebar")).toHaveAttribute("data-collapsed", "true");
+    expect(localStorage.getItem("crm.sidebar.1.v1")).toBe("collapsed");
+
+    app.unmount();
+    renderWithProviders(
+      <AppShell>
+        <main>Содержимое CRM</main>
+      </AppShell>,
+      { route: "/customers" },
+    );
+    expect(document.querySelector(".nv-shell-sidebar")).toHaveAttribute("data-collapsed", "true");
+  });
+
+  it("показывает администрирование только администратору и не меняет меню профиля", async () => {
+    localStorage.setItem("crm.ui.1.v1", "new");
+    mockedUser.data.role = "admin";
+    const user = userEvent.setup();
+    renderWithProviders(
+      <AppShell>
+        <main>Содержимое CRM</main>
+      </AppShell>,
+      { route: "/admin/users" },
+    );
+
+    expect(screen.getByRole("link", { name: "Администрирование" })).toHaveAttribute(
+      "href",
+      "/admin",
+    );
+    await user.click(screen.getByRole("button", { name: "Меню профиля" }));
+    expect(screen.getByRole("menu")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Панель управления" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Тёмный режим" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Выйти" })).toBeInTheDocument();
+  });
+
+  it("мобильная шторка нового вида удерживает клавиатурный фокус и закрывается по Escape", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    window.dispatchEvent(new Event("resize"));
+    localStorage.setItem("crm.ui.1.v1", "new");
+    const user = userEvent.setup();
+    renderWithProviders(
+      <AppShell>
+        <main>Содержимое CRM</main>
+      </AppShell>,
+      { route: "/crm" },
+    );
+
+    const openMenu = screen.getByRole("button", { name: "Открыть меню" });
+    await user.click(openMenu);
+    const dialog = screen.getByRole("dialog", { name: "Навигация CRM" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByRole("button", { name: "Закрыть меню" })).toBeInTheDocument();
+
+    const focusable = [
+      ...dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((element) => {
+      const style = window.getComputedStyle(element);
+      return element.tabIndex >= 0 && style.display !== "none" && style.visibility !== "hidden";
+    });
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    expect(first).toHaveFocus();
+
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(last).toHaveFocus();
+    await user.keyboard("{Tab}");
+    expect(first).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Навигация CRM" })).not.toBeInTheDocument();
+    expect(openMenu).toHaveFocus();
   });
 });

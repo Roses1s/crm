@@ -8,11 +8,25 @@ import { renderWithProviders } from "@/test/utils";
 
 const { useCustomersMock } = vi.hoisted(() => ({ useCustomersMock: vi.fn() }));
 
-vi.mock("@/shared/api/hooks", () => ({ useCustomers: useCustomersMock }));
+vi.mock("@/shared/api/hooks", () => ({
+  useCustomers: useCustomersMock,
+  useMe: () => ({
+    data: {
+      id: 1,
+      email: "manager@example.com",
+      first_name: "Мария",
+      last_name: "Петрова",
+      role: "manager",
+      is_active: true,
+    },
+  }),
+}));
 vi.mock("@/app/layout/Navbar", () => ({ Navbar: () => null }));
 
 afterEach(() => {
   useCustomersMock.mockReset();
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-ui");
 });
 
 function customer(id: number, overrides: Partial<Customer> = {}): Customer {
@@ -37,6 +51,20 @@ function customer(id: number, overrides: Partial<Customer> = {}): Customer {
 }
 
 describe("Страница клиентов", () => {
+  it("не добавляет действие создания клиента в новом каркасе", () => {
+    localStorage.setItem("crm.ui.1.v1", "new");
+    useCustomersMock.mockReturnValue({
+      data: { items: [], total: 0, limit: 60 },
+      isLoading: false,
+      hasNextPage: false,
+    });
+    const { container } = renderWithProviders(<CustomersPage />, { route: "/customers" });
+
+    expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
+    expect(screen.queryByRole("button", { name: "Новый" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Новый" })).not.toBeInTheDocument();
+  });
+
   it("показывает найденных клиентов, поиск и ограничивает доступ к чужой карточке", () => {
     const open = customer(1, { name: "ООО Север" });
     const masked = customer(2, {

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
 import { AccountingPage } from "./AccountingPage";
@@ -13,6 +13,8 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-ui");
   document.documentElement.className = previousThemeClass;
 });
 
@@ -35,7 +37,7 @@ it("uses theme-aware colors instead of forcing the dark theme", async () => {
   const { container } = renderWithProviders(<AccountingPage />, { route: "/accounting" });
 
   expect(await screen.findByRole("heading", { name: "Бухгалтерия" })).toBeVisible();
-  const page = container.firstElementChild;
+  const page = container.querySelector("[data-accounting-page]");
   expect(page).toHaveClass("bg-odoo-bg", "text-odoo-text");
   expect(container.querySelector(".bg-odoo-dark")).not.toBeInTheDocument();
   const hasHardcodedLightText = [...container.querySelectorAll<HTMLElement>("[class]")].some(
@@ -46,4 +48,35 @@ it("uses theme-aware colors instead of forcing the dark theme", async () => {
     "bg-odoo-surface",
     "border-odoo-border-light",
   );
+});
+
+it("в новом виде помещает бухгалтерию в общую верхнюю строку без второго заголовка", async () => {
+  setAccessToken("токен");
+  localStorage.setItem("crm.ui.1.v1", "new");
+  server = startFakeApi([
+    {
+      path: "/auth/me",
+      response: {
+        id: 1,
+        email: "manager@example.com",
+        first_name: "Мария",
+        last_name: "Петрова",
+        role: "manager",
+        is_active: true,
+      },
+    },
+  ]);
+
+  const { container } = renderWithProviders(<AccountingPage />, { route: "/accounting" });
+
+  await waitFor(() =>
+    expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new"),
+  );
+  const toolbarTitle = container.querySelector(".nv-control-panel__title")!;
+  expect(toolbarTitle).toHaveTextContent("Бухгалтерия");
+  expect(toolbarTitle).toBeVisible();
+  expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
+  expect(container.querySelectorAll(".nv-control-panel")).toHaveLength(1);
+  expect(container.querySelector(".nv-control-panel--new-only")).toBeVisible();
+  expect(container.querySelector("[data-accounting-page] h1")).not.toBeInTheDocument();
 });
