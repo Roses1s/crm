@@ -101,8 +101,11 @@ async function dragStageWithKeyboard(
   const stage = await stageTitle(page, stageName);
   await stage.focus();
   await expect(stage).toBeFocused();
+  const announcements = page.locator('[aria-live="assertive"]');
   await page.keyboard.press("Space");
+  await expect(announcements).toContainText("Поднят этап");
   await page.keyboard.press(arrowKey);
+  await expect(announcements).toContainText("Перемещается этап");
   await page.keyboard.press("Space");
 }
 
@@ -169,18 +172,24 @@ test("новая доска сохраняет фактическую геоме
       await firstCard.scrollIntoViewIfNeeded();
       const sourceBox = await firstCard.boundingBox();
       expect(sourceBox).not.toBeNull();
+      const overlayCard = page.locator(".crm-lead-card--overlay");
       await page.mouse.move(sourceBox!.x + 24, sourceBox!.y + 20);
       await page.mouse.down();
-      await page.mouse.move(sourceBox!.x + 36, sourceBox!.y + 20, { steps: 4 });
-      const overlayCard = page.locator(".crm-lead-card--overlay");
-      await expect(overlayCard).toBeVisible();
-      const overlayGeometry = await overlayCard.evaluate((card) => {
-        const box = card.getBoundingClientRect();
-        return { width: box.width, height: box.height };
-      });
-      expect(overlayGeometry.width).toBeCloseTo(cardGeometry.cardWidth, 1);
-      expect(overlayGeometry.height).toBeCloseTo(cardGeometry.cardHeight, 1);
-      await page.mouse.up();
+      try {
+        await page.mouse.move(sourceBox!.x + 36, sourceBox!.y + 20, { steps: 4 });
+        await expect(overlayCard).toBeVisible();
+        const overlayGeometry = await overlayCard.evaluate((card) => {
+          const style = getComputedStyle(card);
+          return {
+            width: Number.parseFloat(style.width),
+            height: Number.parseFloat(style.height),
+          };
+        });
+        expect(overlayGeometry.width).toBeCloseTo(cardGeometry.cardWidth, 1);
+        expect(overlayGeometry.height).toBeCloseTo(cardGeometry.cardHeight, 1);
+      } finally {
+        await page.mouse.up();
+      }
       await expect(overlayCard).toHaveCount(0);
 
       await firstColumn.getByRole("button", { name: "Свернуть этап" }).click();
