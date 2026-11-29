@@ -92,7 +92,9 @@ test("новая оболочка сохраняет сворачивание и
     "page",
   );
   await expect(page.locator(".nv-control-panel")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Новый" })).toHaveCount(1);
+  await expect(
+    page.locator(".nv-control-panel").getByRole("button", { name: "Новый" }),
+  ).toHaveCount(1);
 
   await page.getByRole("button", { name: "Свернуть меню" }).click();
   const sidebar = page.locator(".nv-shell-sidebar");
