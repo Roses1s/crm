@@ -265,6 +265,14 @@ test("постороннее окно администрирования сох�
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toHaveClass(/nv-modal-panel--crm-new/);
   await expect(dialog.locator("..")).not.toHaveClass(/nv-modal-backdrop--crm-new/);
+  await dialog
+    .locator("input")
+    .first()
+    .evaluate(async (input) => {
+      await Promise.all(
+        input.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+      );
+    });
 
   const modalAppearance = () =>
     dialog.evaluate((panel) => {
