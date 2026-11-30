@@ -759,7 +759,7 @@ test("карточка заявки: лента, прокрутка, диало�
       await expect(page.getByRole("button", { name: "Копировать заявку" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Удалить заявку" })).toBeVisible();
       const legacyRadius = await page
-        .getByLabel("Перевозчик")
+        .getByLabel("Перевозчик", { exact: true })
         .evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
       expect(legacyRadius).toBe("3px");
     }

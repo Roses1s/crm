@@ -482,6 +482,8 @@ test("быстрое создание заявки: границы, доступ
     const loadingCities = dialog.getByLabel("Города погрузки");
     await loadingCities.focus();
     await expect(loadingCities).toBeFocused();
+    await loadingCities.blur();
+    await page.mouse.move(0, 0);
 
     const tokens = await quickDialogThemeTokens(page);
     const themeSurface = await dialog.evaluate((panel) => getComputedStyle(panel).backgroundColor);
@@ -490,7 +492,9 @@ test("быстрое создание заявки: границы, доступ
       const backdrop = panel.parentElement!;
       const input = panel.querySelector<HTMLInputElement>("#quick-ship-carrier-name")!;
       const cityField = panel.querySelector<HTMLElement>(".crm-token-field--new")!;
-      const cancel = panel.querySelector<HTMLButtonElement>('button[type="button"]')!;
+      const cancel = Array.from(
+        panel.querySelectorAll<HTMLButtonElement>('button[type="button"]'),
+      ).find((button) => button.textContent?.trim() === "Отмена")!;
       const submit = panel.querySelector<HTMLButtonElement>('button[type="submit"]')!;
       const alert = panel.querySelector<HTMLElement>('[role="alert"]')!;
       const panelStyle = getComputedStyle(panel);
