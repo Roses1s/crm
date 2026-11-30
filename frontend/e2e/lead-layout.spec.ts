@@ -430,13 +430,13 @@ test("быстрое создание заявки: границы, доступ
 
     await dialog.getByLabel("Дата погрузки").fill("2026-10-20");
     await dialog.getByLabel("Дата выгрузки").fill("2026-10-21");
-    await dialog.getByLabel("Перевозчик").fill("ООО Тестовый перевозчик");
+    await dialog.getByLabel("Перевозчик", { exact: true }).fill("ООО Тестовый перевозчик");
     await dialog.getByRole("button", { name: "Создать", exact: true }).click();
     const alert = dialog.getByRole("alert");
     await expect(alert).toHaveText("Заполните все поля — они обязательны");
 
     const addCity = async (label: string, city: string) => {
-      const input = dialog.getByLabel(label);
+      const input = dialog.getByLabel(label, { exact: true });
       await input.fill(city);
       await input.press("Enter");
     };
@@ -473,8 +473,8 @@ test("быстрое создание заявки: границы, доступ
       "Контакт перевозчика",
     ];
     for (const label of accessibleFields) {
-      await expect(dialog.getByLabel(label)).toBeVisible();
-      await expect(dialog.getByLabel(label)).toBeEnabled();
+      await expect(dialog.getByLabel(label, { exact: true })).toBeVisible();
+      await expect(dialog.getByLabel(label, { exact: true })).toBeEnabled();
     }
     await expect(alert).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Отмена" })).toBeEnabled();
@@ -595,7 +595,8 @@ test("быстрое создание заявки: границы, доступ
           expect(geometry.panel.borderRadius.bottomLeft).toBe(tokens.radius3);
           expect(geometry.panel.borderRadius.bottomRight).toBe(tokens.radius3);
         }
-        for (const label of accessibleFields) await expect(dialog.getByLabel(label)).toBeVisible();
+        for (const label of accessibleFields)
+          await expect(dialog.getByLabel(label, { exact: true })).toBeVisible();
         await expect(alert).toBeVisible();
         await expect(dialog.getByRole("button", { name: "Отмена" })).toBeVisible();
         await expect(dialog.getByRole("button", { name: "Создать", exact: true })).toBeVisible();
@@ -637,8 +638,8 @@ test("быстрое создание заявки: границы, доступ
       "Контакт перевозчика",
     ];
     for (const label of accessibleFields) {
-      await expect(dialog.getByLabel(label)).toBeVisible();
-      await expect(dialog.getByLabel(label)).toBeEnabled();
+      await expect(dialog.getByLabel(label, { exact: true })).toBeVisible();
+      await expect(dialog.getByLabel(label, { exact: true })).toBeEnabled();
     }
     await expect(dialog.getByRole("button", { name: "Отмена" })).toBeEnabled();
     await expect(dialog.getByRole("button", { name: "Создать", exact: true })).toBeEnabled();
@@ -656,7 +657,8 @@ test("быстрое создание заявки: границы, доступ
           bottomLeft: "8px",
           bottomRight: "8px",
         });
-        for (const label of accessibleFields) await expect(dialog.getByLabel(label)).toBeVisible();
+        for (const label of accessibleFields)
+          await expect(dialog.getByLabel(label, { exact: true })).toBeVisible();
         await expect(dialog.getByRole("button", { name: "Отмена" })).toBeVisible();
         await expect(dialog.getByRole("button", { name: "Создать", exact: true })).toBeVisible();
       }

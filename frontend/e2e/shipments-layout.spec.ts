@@ -427,6 +427,11 @@ test("карточка заявки: лента, прокрутка, диало�
   const main = workspace.locator(":scope > main");
   const aside = workspace.locator(":scope > aside.crm-lead-chatter-column--new");
   const editor = page.getByRole("textbox", { name: "Текст внутреннего примечания" });
+  const timeline = page.locator(".crm-lead-chatter--new > div:last-child");
+  await expect(workspace).toBeVisible();
+  await expect(aside).toBeVisible();
+  await expect(editor).toBeVisible();
+  await expect(timeline).toBeVisible();
   const writes: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/api/v1/shipments") && request.method() !== "GET") {
@@ -606,7 +611,7 @@ test("карточка заявки: лента, прокрутка, диало�
             border: tokens.line,
             borderWidth: "1px",
             borderStyle: "solid",
-            radius: tokens.radius2,
+            radius: width <= 680 ? "11px" : tokens.radius2,
             shadow: tokens.shadowXs,
           },
           input: {
