@@ -657,10 +657,10 @@ test("быстрое создание заявки: границы, доступ
         const geometry = await expectDialogContentFits(dialog, width, height);
         expect(geometry.backdrop).toMatchObject({ padding: "16px", alignment: "center" });
         expect(geometry.panel.borderRadius).toEqual({
-          topLeft: "8px",
-          topRight: "8px",
-          bottomLeft: "8px",
-          bottomRight: "8px",
+          topLeft: "6px",
+          topRight: "6px",
+          bottomLeft: "6px",
+          bottomRight: "6px",
         });
         for (const label of accessibleFields)
           await expect(dialog.getByLabel(label, { exact: true })).toBeVisible();
