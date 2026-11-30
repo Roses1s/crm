@@ -21,7 +21,7 @@ interface FakeRoute {
   /** Необязательные параметры адреса, например { stage: "2", page: "2" }. */
   query?: Record<string, string>;
   /** Ответ: готовый объект или функция от тела запроса. */
-  response: unknown | ((body: unknown) => unknown);
+  response: unknown | ((body: unknown) => unknown | Promise<unknown>);
   /** Код ответа: по умолчанию 200. */
   status?: number;
 }
@@ -65,7 +65,7 @@ export function startFakeApi(routes: FakeRoute[]): FakeServer {
 
     const payload =
       typeof route.response === "function"
-        ? (route.response as (requestBody: unknown) => unknown)(body)
+        ? await (route.response as (requestBody: unknown) => unknown | Promise<unknown>)(body)
         : route.response;
 
     const status = route.status ?? (payload === null ? 204 : 200);

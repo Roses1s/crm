@@ -1,0 +1,442 @@
+/* Список заявок. Все новые правила включаются только у явно выбранного вида. */
+html[data-ui="new"] .crm-shipments-page--new {
+  min-width: 0;
+  min-height: calc(100dvh - var(--nv-topbar-h, 64px));
+  padding: 2px 20px 28px;
+  background: var(--nv-bg);
+  color: var(--nv-ink);
+}
+
+html[data-ui="new"] .crm-shipments-employee-banner--new {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 20px 0;
+  border: 1px solid color-mix(in srgb, var(--nv-accent) 24%, var(--nv-line));
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent-ink);
+  font-size: 11.5px;
+}
+
+html[data-ui="new"] .crm-shipments-employee-banner--new .nv-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 9.5px;
+}
+
+html[data-ui="new"] .crm-shipments-employee-banner--new .crm-shipments-employee-banner__label {
+  border-radius: 7px;
+  padding: 0;
+  background: transparent;
+  color: var(--nv-accent-ink);
+  font-size: 11.5px;
+}
+
+html[data-ui="new"] .crm-shipments-employee-banner--new .crm-shipments-employee-banner__leave {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  border-radius: 7px;
+  padding: 0 7px;
+  color: var(--nv-accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+html[data-ui="new"]
+  .crm-shipments-employee-banner--new
+  .crm-shipments-employee-banner__leave:hover {
+  background: color-mix(in srgb, var(--nv-accent) 10%, transparent);
+  color: var(--nv-accent);
+}
+
+html[data-ui="new"] .crm-shipments-status-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 20px;
+}
+
+html[data-ui="new"] .crm-shipments-status-filter__chip {
+  display: inline-flex;
+  min-height: 29px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--nv-line);
+  border-radius: var(--nv-r-pill, 999px);
+  padding: 0 11px;
+  background: var(--nv-surface);
+  color: var(--nv-ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color 140ms var(--nv-ease),
+    border-color 140ms var(--nv-ease),
+    color 140ms var(--nv-ease);
+}
+
+html[data-ui="new"] .crm-shipments-status-filter__chip:hover {
+  background: var(--nv-surface-hover);
+  color: var(--nv-ink);
+}
+
+html[data-ui="new"] .crm-shipments-status-filter__chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--nv-accent) 30%, transparent);
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent-ink);
+}
+
+html[data-ui="new"] .crm-shipments-load-error {
+  margin: 10px 20px;
+}
+
+html[data-ui="new"] .crm-shipments-load-error button {
+  min-height: 28px;
+  border-radius: 7px;
+  padding: 0 8px;
+  color: var(--nv-danger);
+  font-weight: 650;
+}
+
+html[data-ui="new"] .crm-shipments-load-error button:hover,
+html[data-ui="new"] .crm-shipments-load-error button:focus-visible {
+  background: color-mix(in srgb, var(--nv-danger) 10%, transparent);
+}
+
+html[data-ui="new"] .crm-shipments-page--new .crm-shipments-table-wrap {
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--nv-line);
+  border-radius: var(--nv-r-2, 14px);
+  background: var(--nv-surface);
+  box-shadow: var(--nv-shadow-xs);
+  scrollbar-color: var(--nv-line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+html[data-ui="new"] .crm-shipments-page--new .crm-shipments-table-wrap::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html[data-ui="new"] .crm-shipments-page--new .crm-shipments-table-wrap::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background: var(--nv-line-strong);
+  background-clip: content-box;
+}
+
+html[data-ui="new"] .crm-shipments-table--new {
+  min-width: 1160px;
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui="new"] .crm-shipments-table--new th {
+  height: 38px;
+  padding: 0 14px;
+  background: var(--nv-surface-2);
+  color: var(--nv-ink-3);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.065em;
+}
+
+html[data-ui="new"] .crm-shipments-table--new td {
+  height: 54px;
+  padding: 7px 14px;
+  border-color: var(--nv-line);
+  color: var(--nv-ink);
+  vertical-align: middle;
+}
+
+html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__row {
+  cursor: pointer;
+  background: var(--nv-surface);
+  transition: background-color 130ms var(--nv-ease);
+}
+
+html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__row:hover {
+  background: var(--nv-surface-2);
+}
+
+html[data-ui="new"] .crm-shipments-table__link {
+  color: var(--nv-accent);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+html[data-ui="new"] .crm-shipments-table__link:hover {
+  text-decoration: underline;
+}
+
+html[data-ui="new"] .crm-shipments-table__link:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--nv-accent);
+  outline-offset: 2px;
+}
+
+html[data-ui="new"] .crm-shipments-table__date,
+html[data-ui="new"] .crm-shipments-table__carrier {
+  padding: 7px 14px;
+  color: var(--nv-ink-2);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .crm-shipments-table__seller {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .crm-shipments-table__seller .nv-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 9.5px;
+}
+
+html[data-ui="new"] .crm-shipments-table__client-cell {
+  min-width: 190px;
+  padding: 7px 14px;
+}
+
+html[data-ui="new"] .crm-shipments-table__client {
+  overflow: hidden;
+  color: var(--nv-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .crm-shipments-table__route {
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--nv-ink-3);
+  font-size: 10.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .crm-shipments-table__status {
+  max-width: 220px;
+}
+
+html[data-ui="new"] .crm-shipments-table__money {
+  padding: 7px 14px;
+  color: var(--nv-ink);
+  font-family: var(--nv-font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .crm-shipments-table__money--plus {
+  color: var(--nv-money);
+}
+
+html[data-ui="new"] .crm-shipments-table__money--minus {
+  color: var(--nv-danger);
+}
+
+html[data-ui="new"] .crm-shipments-table__tfoot {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+}
+
+html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__total-row td {
+  height: 42px;
+  border-top: 1px solid var(--nv-line-strong);
+  border-bottom: 0;
+  background: var(--nv-surface-2);
+}
+
+html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__total-label {
+  padding: 7px 14px;
+  color: var(--nv-ink-2);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+}
+
+html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__total-money {
+  font-weight: 650;
+}
+
+html[data-ui="new"] .crm-shipments-table__skeleton-row td {
+  background: var(--nv-surface);
+}
+
+html[data-ui="new"] .crm-shipments-skeleton {
+  display: block;
+  width: min(100%, 112px);
+  height: 11px;
+  border-radius: 6px;
+}
+
+html[data-ui="new"] .crm-shipments-skeleton--0,
+html[data-ui="new"] .crm-shipments-skeleton--2,
+html[data-ui="new"] .crm-shipments-skeleton--5 {
+  width: 72px;
+}
+
+html[data-ui="new"] .crm-shipments-skeleton--3 {
+  width: 138px;
+}
+
+html[data-ui="new"] .crm-shipments-skeleton--6,
+html[data-ui="new"] .crm-shipments-skeleton--7 {
+  width: 64px;
+  margin-left: auto;
+}
+
+html[data-ui="new"] .crm-shipments-empty-wrap {
+  border-top: 1px solid var(--nv-line);
+  background: var(--nv-surface);
+}
+
+html[data-ui="new"] .crm-shipments-show-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 4px;
+}
+
+html[data-ui="new"] .crm-shipments-show-more__button {
+  min-height: 30px;
+  border: 1px solid var(--nv-line);
+  border-radius: var(--nv-r-pill, 999px);
+  padding: 0 12px;
+  background: var(--nv-surface);
+  color: var(--nv-accent-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition:
+    background-color 130ms var(--nv-ease),
+    border-color 130ms var(--nv-ease),
+    opacity 130ms var(--nv-ease);
+}
+
+html[data-ui="new"] .crm-shipments-show-more__button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--nv-accent) 35%, var(--nv-line));
+  background: var(--nv-accent-soft);
+}
+
+html[data-ui="new"] .crm-shipments-show-more__button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* BoardSuggestions применяется только администратору и продолжает использовать useUsers CRM. */
+html[data-ui="new"] .crm-board-suggestions--new {
+  border-color: var(--nv-line);
+  border-radius: 12px;
+  background: var(--nv-surface);
+  box-shadow: var(--nv-shadow-lg);
+}
+
+html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__header {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-color: var(--nv-line);
+  color: var(--nv-ink-3);
+  font-size: 9.5px;
+  letter-spacing: 0.07em;
+}
+
+html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__row {
+  min-height: 40px;
+  padding: 7px 10px;
+  color: var(--nv-ink-2);
+  font-size: 12px;
+  transition:
+    background-color 120ms var(--nv-ease),
+    color 120ms var(--nv-ease);
+}
+
+html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__row:hover,
+html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__row:focus-visible {
+  background: var(--nv-surface-2);
+  color: var(--nv-ink);
+}
+
+html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__row > svg {
+  color: var(--nv-accent);
+}
+
+html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__action {
+  border-radius: 6px;
+  padding: 3px 6px;
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent-ink);
+  font-size: 9.5px;
+  font-weight: 650;
+}
+
+@media (max-width: 900px) {
+  html[data-ui="new"] .crm-shipments-page--new {
+    min-height: calc(100dvh - var(--nv-topbar-h, 64px) - 32px);
+    padding: 4px 14px 30px;
+  }
+
+  html[data-ui="new"] .crm-shipments-employee-banner--new,
+  html[data-ui="new"] .crm-shipments-status-filter,
+  html[data-ui="new"] .crm-shipments-load-error {
+    margin-right: 14px;
+    margin-left: 14px;
+  }
+}
+
+@media (max-width: 680px) {
+  html[data-ui="new"] .crm-shipments-employee-banner--new {
+    flex-wrap: wrap;
+    margin-right: 12px;
+    margin-left: 12px;
+    gap: 8px;
+  }
+
+  html[data-ui="new"] .crm-shipments-employee-banner--new .crm-shipments-employee-banner__leave {
+    margin-left: 0;
+  }
+
+  html[data-ui="new"] .crm-shipments-status-filter,
+  html[data-ui="new"] .crm-shipments-load-error {
+    margin-right: 12px;
+    margin-left: 12px;
+  }
+
+  html[data-ui="new"] .crm-shipments-page--new {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  html[data-ui="new"] .crm-shipments-page--new .crm-shipments-table-wrap {
+    border-radius: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="new"] .crm-shipments-status-filter__chip,
+  html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__row,
+  html[data-ui="new"] .crm-shipments-show-more__button,
+  html[data-ui="new"] .crm-board-suggestions--new .crm-board-suggestions__row {
+    transition: none;
+  }
+}

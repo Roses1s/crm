@@ -7,7 +7,7 @@
 
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ShipmentsPage } from "@/features/shipments/ShipmentsPage";
@@ -66,6 +66,38 @@ const TOTALS = {
   customer_total: "122000.00",
 };
 
+const UI_VIEWS = ["old", "new"] as const;
+type UiView = (typeof UI_VIEWS)[number];
+
+function selectUiView(view: UiView, userId = 1) {
+  localStorage.setItem(`crm.ui.${userId}.v1`, view);
+}
+
+function RouteSearch() {
+  const location = useLocation();
+  return <span data-testid="route-search">{location.search}</span>;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((complete) => {
+    resolve = complete;
+  });
+  return { promise, resolve };
+}
+
+function shipmentWithAmount(id: number, margin: string, customerTotal: string) {
+  return {
+    ...SHIPMENTS[0],
+    id,
+    number: `S-${String(id).padStart(3, "0")}`,
+    lead_id: id,
+    lead_name: `Тестовый клиент ${id}`,
+    margin,
+    customer_total: customerTotal,
+  };
+}
+
 /**
  * Ожидаемые строки денег считаем той же локалью, что и прод, но с одной
  * поправкой: toLocaleString("ru-RU") ставит между разрядами НЕразрывный
@@ -84,17 +116,20 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-ui");
 });
 
 describe("Сценарий: список заявок", () => {
-  it("показывает заявку с клиентом, перевозчиком, маржой и итогами", async () => {
+  it.each(UI_VIEWS)("показывает заявку с клиентом и серверными итогами (%s вид)", async (view) => {
+    selectUiView(view);
     setAccessToken("токен");
     server = startFakeApi([
       { path: "/auth/me", response: ME },
       { path: "/shipments", response: { ...page(SHIPMENTS), totals: TOTALS } },
     ]);
 
-    renderWithProviders(
+    const { container } = renderWithProviders(
       <Routes>
         <Route path="/shipments" element={<ShipmentsPage />} />
         <Route path="/shipments/:id" element={<div>Карточка заявки открыта</div>} />
@@ -108,6 +143,14 @@ describe("Сценарий: список заявок", () => {
     // адрес и т.д.), а не просто текст с обработчиком клика.
     const link = screen.getByRole("link", { name: "101" });
     expect(link).toHaveAttribute("href", "/shipments/101");
+    expect(container.querySelectorAll("thead th")).toHaveLength(8);
+    if (view === "new") {
+      expect(screen.getByText("Москва — Казань")).toBeVisible();
+      expect(screen.getByText("Новая")).toHaveClass("nv-badge");
+      expect(container.querySelector(".crm-shipments-table__seller .nv-avatar")).toHaveClass(
+        "nv-avatar--context",
+      );
+    }
 
     // Маржа и «Всего» приходят с сервера готовыми — фронтенд только
     // форматирует. Каждая сумма видна дважды: в строке заявки и в «Итого».
@@ -139,6 +182,24 @@ describe("Сценарий: список заявок", () => {
     expect(await screen.findByText("Заявок нет.", undefined, { timeout: 5000 })).toBeVisible();
   });
 
+  it("новый вид показывает отдельное пустое состояние без пустой строки таблицы", async () => {
+    selectUiView("new");
+    setAccessToken("токен");
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      {
+        path: "/shipments",
+        response: { ...page([]), totals: { margin: "0.00", customer_total: "0.00" } },
+      },
+    ]);
+
+    const { container } = renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+
+    expect(await screen.findByRole("heading", { name: "Заявок нет" })).toBeVisible();
+    expect(container.querySelectorAll(".crm-shipments-table__row")).toHaveLength(0);
+    expect(container.querySelectorAll(".crm-shipments-table__skeleton-row")).toHaveLength(0);
+  });
+
   it("выбор этапа отправляется на сервер как отбор", async () => {
     setAccessToken("токен");
     server = startFakeApi([
@@ -155,6 +216,53 @@ describe("Сценарий: список заявок", () => {
 
     await waitFor(() =>
       expect(server?.calls.some((call) => call.url.includes("status=loaded"))).toBe(true),
+    );
+  });
+
+  it("новый вид хранит выбор статуса в адресе и отправляет его в API", async () => {
+    selectUiView("new");
+    setAccessToken("токен");
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      { path: "/shipments", response: { ...page(SHIPMENTS), totals: TOTALS } },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/shipments"
+          element={
+            <>
+              <ShipmentsPage />
+              <RouteSearch />
+            </>
+          }
+        />
+      </Routes>,
+      { route: "/shipments" },
+    );
+    await screen.findByText("ООО Ромашка", undefined, { timeout: 5000 });
+
+    const statusChip = screen.getByRole("button", { name: "Загружены" });
+    expect(statusChip).toHaveAttribute("aria-pressed", "false");
+    expect(statusChip).not.toHaveTextContent(/\d/);
+    await user.click(statusChip);
+
+    expect(screen.getByRole("button", { name: "Загружены" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("route-search")).toHaveTextContent("status=loaded"),
+    );
+    await waitFor(() =>
+      expect(
+        server?.calls.some(
+          (call) =>
+            new URL(call.url, "http://fake-api.local").searchParams.get("status") === "loaded",
+        ),
+      ).toBe(true),
     );
   });
 
@@ -238,7 +346,179 @@ describe("Сценарий: список заявок", () => {
     expect(screen.queryByRole("button", { name: /Показать ещё/ })).not.toBeInTheDocument();
   });
 
-  it("админ находит заявки сотрудника через общий поиск", async () => {
+  it("показывает серверные итоги по 81 заявке, а не сумму первых 80 строк", async () => {
+    selectUiView("new");
+    setAccessToken("токен");
+    const firstPage = Array.from({ length: 80 }, (_, index) =>
+      shipmentWithAmount(index + 1, "1.00", "10.00"),
+    );
+    const serverTotals = { margin: "9876.54", customer_total: "1234567.89" };
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      {
+        path: "/shipments",
+        query: { page: "1" },
+        response: {
+          ...page(firstPage),
+          count: 81,
+          next: 2,
+          totals: serverTotals,
+        },
+      },
+    ]);
+
+    const { container } = renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+
+    expect(await screen.findByRole("link", { name: "S-001" })).toBeVisible();
+    expect(container.querySelectorAll(".crm-shipments-table__row")).toHaveLength(80);
+    expect(container.querySelectorAll("thead th")).toHaveLength(8);
+    expect(screen.getByText(formatMoney(9876.54))).toBeVisible();
+    expect(screen.getByText(formatMoney(1234567.89))).toBeVisible();
+    expect(screen.queryByText(formatMoney(80))).not.toBeInTheDocument();
+    expect(screen.queryByText(formatMoney(800))).not.toBeInTheDocument();
+    expect(screen.getByText(/1-80 \/ 81/)).toBeVisible();
+  });
+
+  it("в новом виде показывает скелетон, пока первая страница загружается", async () => {
+    selectUiView("new");
+    setAccessToken("токен");
+    const pendingPage = deferred<unknown>();
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      { path: "/shipments", response: () => pendingPage.promise },
+    ]);
+
+    const { container } = renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+
+    expect(await screen.findByText("Загрузка заявок…")).toBeVisible();
+    expect(container.querySelectorAll(".crm-shipments-table__skeleton-row")).toHaveLength(5);
+    expect(screen.queryByRole("heading", { name: "Заявок нет" })).not.toBeInTheDocument();
+
+    pendingPage.resolve({
+      ...page([]),
+      totals: { margin: "0.00", customer_total: "0.00" },
+    });
+    expect(await screen.findByRole("heading", { name: "Заявок нет" })).toBeVisible();
+  });
+
+  it("в новом виде показывает pending для догрузки следующей страницы", async () => {
+    selectUiView("new");
+    setAccessToken("токен");
+    const secondPage = deferred<unknown>();
+    const nextShipment = { ...SHIPMENTS[0], id: 102, number: "102", lead_name: "ООО Вторая" };
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      {
+        path: "/shipments",
+        query: { page: "1" },
+        response: { ...page(SHIPMENTS), count: 2, next: 2, totals: TOTALS },
+      },
+      {
+        path: "/shipments",
+        query: { page: "2" },
+        response: () => secondPage.promise,
+      },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+    expect(await screen.findByRole("link", { name: "101" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Показать ещё 1 из 2" }));
+
+    expect(await screen.findByRole("button", { name: "Загрузка…" })).toBeDisabled();
+    await waitFor(() =>
+      expect(
+        server?.calls.some(
+          (call) => new URL(call.url, "http://fake-api.local").searchParams.get("page") === "2",
+        ),
+      ).toBe(true),
+    );
+    expect(screen.getByRole("link", { name: "101" })).toBeVisible();
+
+    secondPage.resolve({
+      count: 2,
+      next: null,
+      previous: 1,
+      results: [nextShipment],
+      totals: TOTALS,
+    });
+    expect(await screen.findByRole("link", { name: "102" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Показать ещё/ })).not.toBeInTheDocument();
+  });
+
+  it("отображает ошибку существующего API-хука и повторяет запрос по кнопке", async () => {
+    selectUiView("new");
+    setAccessToken("токен");
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      { path: "/shipments", response: { detail: "upstream failed" }, status: 500 },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Не удалось загрузить заявки.");
+
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() =>
+      expect(server?.calls.filter((call) => call.url.includes("/shipments"))).toHaveLength(2),
+    );
+  });
+
+  it("оставляет исходное представление legacy-списка при ошибке API", async () => {
+    setAccessToken("токен");
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      { path: "/shipments", response: { detail: "upstream failed" }, status: 500 },
+    ]);
+
+    renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+
+    expect(await screen.findByText("Заявок нет.")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Не удалось загрузить заявки.")).not.toBeInTheDocument();
+  });
+
+  it("показывает отдельную ошибку, если хук не смог догрузить страницу", async () => {
+    selectUiView("new");
+    setAccessToken("токен");
+    server = startFakeApi([
+      { path: "/auth/me", response: ME },
+      {
+        path: "/shipments",
+        query: { page: "1" },
+        response: { ...page(SHIPMENTS), count: 2, next: 2, totals: TOTALS },
+      },
+      {
+        path: "/shipments",
+        query: { page: "2" },
+        response: { detail: "upstream failed" },
+        status: 500,
+      },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+    await screen.findByRole("link", { name: "101" });
+    await user.click(screen.getByRole("button", { name: "Показать ещё 1 из 2" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не удалось загрузить следующую страницу заявок.",
+    );
+    const failedPageCalls = server.calls.filter(
+      (call) => new URL(call.url, "http://fake-api.local").searchParams.get("page") === "2",
+    ).length;
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() => {
+      const calls = server?.calls.filter(
+        (call) => new URL(call.url, "http://fake-api.local").searchParams.get("page") === "2",
+      );
+      expect(calls).toHaveLength(failedPageCalls + 1);
+    });
+  });
+
+  it.each(UI_VIEWS)("админ находит заявки сотрудника через общий поиск (%s вид)", async (view) => {
+    selectUiView(view);
     setAccessToken("токен");
     server = startFakeApi([
       { path: "/auth/me", response: ADMIN },
@@ -247,7 +527,20 @@ describe("Сценарий: список заявок", () => {
     ]);
 
     const user = userEvent.setup();
-    renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/shipments"
+          element={
+            <>
+              <ShipmentsPage />
+              <RouteSearch />
+            </>
+          }
+        />
+      </Routes>,
+      { route: "/shipments" },
+    );
     await screen.findByText("ООО Ромашка", undefined, { timeout: 5000 });
 
     // Набираем фамилию — под полем поиска появляются подсказки, как на доске.
@@ -261,6 +554,7 @@ describe("Сценарий: список заявок", () => {
       () => expect(server?.calls.some((call) => call.url.includes("assigned_to=2"))).toBe(true),
       { timeout: 3000 },
     );
+    await waitFor(() => expect(screen.getByTestId("route-search")).toHaveTextContent("employee=2"));
     expect(await screen.findByText(/Заявки сотрудника: Кузнецов Денис/)).toBeVisible();
     expect((screen.getByPlaceholderText(/Поиск/i) as HTMLInputElement).value).toBe("");
 
@@ -272,5 +566,6 @@ describe("Сценарий: список заявок", () => {
       expect(last && !last.url.includes("assigned_to=")).toBe(true);
     });
     expect(screen.queryByText(/Заявки сотрудника/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("route-search")).not.toHaveTextContent("employee=");
   });
 });
