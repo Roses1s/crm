@@ -67,7 +67,15 @@ async def seed() -> None:
                 status=ShipmentStatus.new,
                 loading_cities=["Москва"],
                 unloading_cities=["Санкт-Петербург"],
-                customer_price=Decimal("1000.00"),
+                # Первая страница списка содержит отрицательную маржу,
+                # положительную маржу и null для браузерных регрессий.
+                customer_price=(
+                    Decimal("600.00")
+                    if number == LEAD_COUNT
+                    else None
+                    if number == LEAD_COUNT - 2
+                    else Decimal("1000.00")
+                ),
                 carrier_price=Decimal("700.00"),
             )
             for number, lead in enumerate(leads, start=1)

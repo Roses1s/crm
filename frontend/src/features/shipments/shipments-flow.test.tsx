@@ -86,13 +86,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function shipmentWithAmount(id: number, margin: string, customerTotal: string) {
+function shipmentWithAmount(id: number, margin: string | null, customerTotal: string | null) {
   return {
     ...SHIPMENTS[0],
     id,
     number: `S-${String(id).padStart(3, "0")}`,
     lead_id: id,
     lead_name: `Тестовый клиент ${id}`,
+    status: "loaded",
     margin,
     customer_total: customerTotal,
   };
@@ -346,38 +347,210 @@ describe("Сценарий: список заявок", () => {
     expect(screen.queryByRole("button", { name: /Показать ещё/ })).not.toBeInTheDocument();
   });
 
-  it("показывает серверные итоги по 81 заявке, а не сумму первых 80 строк", async () => {
-    selectUiView("new");
-    setAccessToken("токен");
-    const firstPage = Array.from({ length: 80 }, (_, index) =>
-      shipmentWithAmount(index + 1, "1.00", "10.00"),
-    );
-    const serverTotals = { margin: "9876.54", customer_total: "1234567.89" };
-    server = startFakeApi([
-      { path: "/auth/me", response: ME },
-      {
-        path: "/shipments",
-        query: { page: "1" },
-        response: {
-          ...page(firstPage),
-          count: 81,
-          next: 2,
-          totals: serverTotals,
+  it.each(UI_VIEWS)(
+    "догружает вторую страницу 81-заявочного отбора, сохраняя серверные итоги и фильтры (%s вид)",
+    async (view) => {
+      // Администратор хранит оформление под собственным id, а не под id
+      // обычного сотрудника. Проверяем и storage key, и реально включённый DOM-режим.
+      selectUiView(view, ADMIN.id);
+      setAccessToken("токен");
+
+      const firstPage = Array.from({ length: 80 }, (_, index) => {
+        if (index === 0) return shipmentWithAmount(1, "-0.01", "0.01");
+        if (index === 1) return shipmentWithAmount(2, null, null);
+        return shipmentWithAmount(index + 1, "1.00", "10.00");
+      });
+      const secondPageShipment = shipmentWithAmount(81, "-123.45", "0.02");
+      const filteredShipment = {
+        ...shipmentWithAmount(901, "12.34", "56.78"),
+        status: "checked",
+      };
+      const firstFilterTotals = { margin: "9876.54", customer_total: "1234567.89" };
+      const changedFilterTotals = { margin: "12345.67", customer_total: "76543.21" };
+      const threeFilters = {
+        page: "1",
+        page_size: "80",
+        status: "loaded",
+        search: "Ромашка",
+        assigned_to: "2",
+      };
+
+      server = startFakeApi([
+        { path: "/auth/me", response: ADMIN },
+        { path: "/admin/users", response: USERS },
+        // useShipments starts while /auth/me is loading; serve that temporary
+        // no-employee query as well, then assert the admin's three-filter query.
+        {
+          path: "/shipments",
+          query: {
+            page: "1",
+            page_size: "80",
+            status: "loaded",
+            search: "Ромашка",
+            assigned_to: "2",
+          },
+          response: {
+            count: 81,
+            next: 2,
+            previous: null,
+            results: firstPage,
+            totals: firstFilterTotals,
+          },
         },
-      },
-    ]);
+        {
+          path: "/shipments",
+          query: {
+            page: "2",
+            page_size: "80",
+            status: "loaded",
+            search: "Ромашка",
+            assigned_to: "2",
+          },
+          response: {
+            count: 81,
+            next: null,
+            previous: 1,
+            results: [secondPageShipment],
+            totals: firstFilterTotals,
+          },
+        },
+        {
+          path: "/shipments",
+          query: {
+            page: "1",
+            page_size: "80",
+            status: "checked",
+            search: "Ромашка",
+            assigned_to: "2",
+          },
+          response: {
+            count: 1,
+            next: null,
+            previous: null,
+            results: [filteredShipment],
+            totals: changedFilterTotals,
+          },
+        },
+        {
+          path: "/shipments",
+          query: { page: "1", page_size: "80", status: "loaded", search: "Ромашка" },
+          response: {
+            count: 1,
+            next: null,
+            previous: null,
+            results: [shipmentWithAmount(900, "0.01", "0.02")],
+            totals: { margin: "0.01", customer_total: "0.02" },
+          },
+        },
+      ]);
 
-    const { container } = renderWithProviders(<ShipmentsPage />, { route: "/shipments" });
+      const user = userEvent.setup();
+      const { container } = renderWithProviders(
+        <Routes>
+          <Route
+            path="/shipments"
+            element={
+              <>
+                <ShipmentsPage />
+                <RouteSearch />
+              </>
+            }
+          />
+        </Routes>,
+        { route: "/shipments?status=loaded&search=Ромашка&employee=2" },
+      );
 
-    expect(await screen.findByRole("link", { name: "S-001" })).toBeVisible();
-    expect(container.querySelectorAll(".crm-shipments-table__row")).toHaveLength(80);
-    expect(container.querySelectorAll("thead th")).toHaveLength(8);
-    expect(screen.getByText(formatMoney(9876.54))).toBeVisible();
-    expect(screen.getByText(formatMoney(1234567.89))).toBeVisible();
-    expect(screen.queryByText(formatMoney(80))).not.toBeInTheDocument();
-    expect(screen.queryByText(formatMoney(800))).not.toBeInTheDocument();
-    expect(screen.getByText(/1-80 \/ 81/)).toBeVisible();
-  });
+      expect(await screen.findByRole("link", { name: "S-001" })).toBeVisible();
+      expect(document.documentElement).toHaveAttribute("data-ui", view);
+      expect(localStorage.getItem(`crm.ui.${ADMIN.id}.v1`)).toBe(view);
+      expect(container.querySelectorAll("thead th")).toHaveLength(8);
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(80);
+      expect(screen.getByText(/1-80 \/ 81/)).toBeVisible();
+
+      const hasRequest = (expected: Record<string, string>) =>
+        server?.calls.some((call) => {
+          const url = new URL(call.url, "http://fake-api.local");
+          return (
+            url.pathname === "/api/v1/shipments" &&
+            Object.entries(expected).every(([key, value]) => url.searchParams.get(key) === value)
+          );
+        }) ?? false;
+      await waitFor(() => expect(hasRequest(threeFilters)).toBe(true));
+
+      // В итоговой строке первая ячейка занимает шесть колонок (colSpan=6),
+      // поэтому физические ячейки сумм — в позициях 1 и 2.
+      const totalCells = () => container.querySelector("tfoot tr")?.querySelectorAll("td");
+      expect(totalCells()?.[1]).toHaveTextContent(formatMoney(9876.54));
+      expect(totalCells()?.[2]).toHaveTextContent(formatMoney(1234567.89));
+      // Это заведомо не сумма первой страницы: в ней 77.99 маржи и 780.01 всего.
+      expect(screen.queryByText(formatMoney(77.99))).not.toBeInTheDocument();
+      expect(screen.queryByText(formatMoney(780.01))).not.toBeInTheDocument();
+
+      const negativeRow = screen.getByRole("link", { name: "S-001" }).closest("tr");
+      const nullRow = screen.getByRole("link", { name: "S-002" }).closest("tr");
+      expect(negativeRow?.querySelectorAll("td")[6]).toHaveTextContent(formatMoney(-0.01));
+      expect(negativeRow?.querySelectorAll("td")[7]).toHaveTextContent(formatMoney(0.01));
+      expect(nullRow?.querySelectorAll("td")[6]).toHaveTextContent("—");
+      expect(nullRow?.querySelectorAll("td")[7]).toHaveTextContent("—");
+
+      await user.click(screen.getByRole("button", { name: "Показать ещё 1 из 81" }));
+      expect(await screen.findByRole("link", { name: "S-081" })).toBeVisible();
+      await waitFor(() => expect(container.querySelectorAll("tbody tr")).toHaveLength(81));
+      expect(screen.getByRole("link", { name: "S-001" })).toBeVisible();
+      expect(screen.getByRole("link", { name: "S-080" })).toBeVisible();
+      expect(screen.queryByRole("link", { name: "S-082" })).not.toBeInTheDocument();
+      expect(screen.getByText(/1-81 \/ 81/)).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: "S-081" }).closest("tr")?.querySelectorAll("td")[6],
+      ).toHaveTextContent(formatMoney(-123.45));
+      expect(
+        screen.getByRole("link", { name: "S-081" }).closest("tr")?.querySelectorAll("td")[7],
+      ).toHaveTextContent(formatMoney(0.02));
+      expect(totalCells()?.[1]).toHaveTextContent(formatMoney(9876.54));
+      expect(totalCells()?.[2]).toHaveTextContent(formatMoney(1234567.89));
+      // После догрузки видимые строки суммируются в -45.46 и 780.03,
+      // но «Итого» остаётся серверным итогом всего фильтра.
+      expect(screen.queryByText(formatMoney(-45.46))).not.toBeInTheDocument();
+      expect(screen.queryByText(formatMoney(780.03))).not.toBeInTheDocument();
+      expect(
+        hasRequest({
+          page: "2",
+          page_size: "80",
+          status: "loaded",
+          search: "Ромашка",
+          assigned_to: "2",
+        }),
+      ).toBe(true);
+
+      // Меняем статус после догрузки, сохраняя поиск и отбор сотрудника.
+      // Новый результат не должен склеиться со страницами старого фильтра.
+      if (view === "new") {
+        await user.click(screen.getByRole("button", { name: "Проверены" }));
+      } else {
+        await user.selectOptions(screen.getByRole("combobox"), "checked");
+      }
+      expect(await screen.findByRole("link", { name: "S-901" })).toBeVisible();
+      await waitFor(() => expect(container.querySelectorAll("tbody tr")).toHaveLength(1));
+      expect(screen.queryByRole("link", { name: "S-001" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "S-081" })).not.toBeInTheDocument();
+      expect(screen.getByTestId("route-search")).toHaveTextContent("status=checked");
+      expect(screen.getByTestId("route-search")).toHaveTextContent("employee=2");
+      await waitFor(() =>
+        expect(
+          hasRequest({
+            page: "1",
+            page_size: "80",
+            status: "checked",
+            search: "Ромашка",
+            assigned_to: "2",
+          }),
+        ).toBe(true),
+      );
+      const changedTotalCells = container.querySelector("tfoot tr")?.querySelectorAll("td");
+      expect(changedTotalCells?.[1]).toHaveTextContent(formatMoney(12345.67));
+      expect(changedTotalCells?.[2]).toHaveTextContent(formatMoney(76543.21));
+    },
+  );
 
   it("в новом виде показывает скелетон, пока первая страница загружается", async () => {
     selectUiView("new");
@@ -518,7 +691,7 @@ describe("Сценарий: список заявок", () => {
   });
 
   it.each(UI_VIEWS)("админ находит заявки сотрудника через общий поиск (%s вид)", async (view) => {
-    selectUiView(view);
+    selectUiView(view, ADMIN.id);
     setAccessToken("токен");
     server = startFakeApi([
       { path: "/auth/me", response: ADMIN },
@@ -542,6 +715,8 @@ describe("Сценарий: список заявок", () => {
       { route: "/shipments" },
     );
     await screen.findByText("ООО Ромашка", undefined, { timeout: 5000 });
+    expect(document.documentElement).toHaveAttribute("data-ui", view);
+    expect(localStorage.getItem(`crm.ui.${ADMIN.id}.v1`)).toBe(view);
 
     // Набираем фамилию — под полем поиска появляются подсказки, как на доске.
     await user.type(screen.getByPlaceholderText(/Поиск/i), "Кузнецов");

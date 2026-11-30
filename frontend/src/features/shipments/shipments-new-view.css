@@ -151,6 +151,11 @@ html[data-ui="new"] .crm-shipments-table--new th {
   letter-spacing: 0.065em;
 }
 
+/* .nv-table th задаёт text-align:left и специфичнее утилиты Tailwind. */
+html[data-ui="new"] .crm-shipments-table--new th.text-right {
+  text-align: right;
+}
+
 html[data-ui="new"] .crm-shipments-table--new td {
   height: 54px;
   padding: 7px 14px;
@@ -247,11 +252,13 @@ html[data-ui="new"] .crm-shipments-table__money {
   white-space: nowrap;
 }
 
-html[data-ui="new"] .crm-shipments-table__money--plus {
+/* Повышаем специфичность выше общего `.crm-shipments-table--new td`,
+   который задаёт цвет текста всем ячейкам строки. */
+html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__money--plus {
   color: var(--nv-money);
 }
 
-html[data-ui="new"] .crm-shipments-table__money--minus {
+html[data-ui="new"] .crm-shipments-table--new .crm-shipments-table__money--minus {
   color: var(--nv-danger);
 }
 
