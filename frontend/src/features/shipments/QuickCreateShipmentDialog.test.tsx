@@ -116,11 +116,15 @@ function ShipmentStub() {
 function renderDialog({
   leadId = 10,
   onClose = vi.fn(),
-}: { leadId?: number; onClose?: () => void } = {}) {
+  newView = false,
+}: { leadId?: number; onClose?: () => void; newView?: boolean } = {}) {
   return renderWithDataRouter(
     <Routes>
       <Route path="/shipments/:id" element={<ShipmentStub />} />
-      <Route path="*" element={<QuickCreateShipmentDialog leadId={leadId} onClose={onClose} />} />
+      <Route
+        path="*"
+        element={<QuickCreateShipmentDialog leadId={leadId} onClose={onClose} newView={newView} />}
+      />
     </Routes>,
     { route: "/crm/leads/10" },
   );
@@ -176,6 +180,32 @@ function slowResponses(ms = 300) {
 }
 
 describe("Быстрое создание заявки", () => {
+  it("сохраняет legacy-вариант по умолчанию", () => {
+    const { container } = renderDialog();
+
+    const dialog = screen.getByRole("dialog", { name: "Новая заявка" });
+    expect(dialog).not.toHaveClass("nv-modal-panel--crm-new", "crm-quick-shipment-modal");
+    expect(dialog.parentElement).not.toHaveClass("nv-modal-backdrop--crm-new");
+    expect(container.querySelectorAll(".crm-token-field--new")).toHaveLength(0);
+  });
+
+  it("явно включает новый вариант диалога и обоих полей-токенов", () => {
+    const { container } = renderDialog({ newView: true });
+
+    const dialog = screen.getByRole("dialog", { name: "Новая заявка" });
+    expect(dialog).toHaveClass("nv-modal-panel--crm-new", "crm-quick-shipment-modal");
+    expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
+    expect(container.querySelectorAll(".crm-token-field--new")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Отмена" })).toHaveAttribute(
+      "data-nv-variant",
+      "secondary",
+    );
+    expect(screen.getByRole("button", { name: "Создать" })).toHaveAttribute(
+      "data-nv-variant",
+      "primary",
+    );
+  });
+
   it("пустая форма не уходит на сервер: отправку останавливают обязательные поля", async () => {
     setAccessToken("токен");
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);

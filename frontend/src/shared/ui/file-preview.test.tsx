@@ -49,12 +49,38 @@ it("закрывает просмотр файла кнопкой-фоном", a
     />,
   );
 
-  expect(screen.getByRole("dialog", { name: "Просмотр файла договор.pdf" })).toBeInTheDocument();
+  const dialog = screen.getByRole("dialog", { name: "Просмотр файла договор.pdf" });
+  expect(dialog).toBeInTheDocument();
+  expect(dialog).not.toHaveClass("crm-file-preview--new");
+  expect(dialog.querySelector(".crm-file-preview__panel--new")).toBeNull();
   await waitFor(() => expect(attachmentBlob).toHaveBeenCalledOnce());
   expect(attachmentThumbnailBlob).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Закрыть просмотр файла" }));
 
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("включает оформление нового вида только по явному варианту", () => {
+  const { container } = renderWithProviders(
+    <FilePreview
+      file={{
+        id: 3,
+        name: "счёт.pdf",
+        size: 512,
+        content_type: "application/pdf",
+        uploaded_by_name: "Мария Иванова",
+        created_at: "2026-10-02T10:00:00Z",
+      }}
+      variant="new"
+      onClose={() => {}}
+    />,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Просмотр файла счёт.pdf" });
+  expect(dialog).toHaveClass("crm-file-preview--new");
+  expect(container.querySelector(".crm-file-preview__panel--new")).toBeInTheDocument();
+  expect(container.querySelector(".crm-file-preview__header")).toBeInTheDocument();
+  expect(container.querySelector(".crm-file-preview__viewport")).toBeInTheDocument();
 });
 
 it("приближает фотографию, позволяет вернуть масштаб и не меняет сам файл", async () => {

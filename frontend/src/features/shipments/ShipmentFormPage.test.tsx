@@ -221,7 +221,7 @@ it("сохраняет изменённую заявку перед перехо
   expect(server.called("PATCH", "/shipments/101")).toBe(true);
 });
 
-it("оставляет общий диалог заявки без CRM-варианта в новом виде", async () => {
+it("оформляет общий диалог заявки CRM-вариантом в новом виде", async () => {
   localStorage.setItem("crm.ui.1.v1", "new");
   setAccessToken("токен");
   server = startFakeApi([
@@ -248,8 +248,57 @@ it("оставляет общий диалог заявки без CRM-вари�
 
   const dialog = await screen.findByRole("dialog", { name: "Несохранённые изменения" });
   expect(document.documentElement).toHaveAttribute("data-ui", "new");
-  expect(dialog).not.toHaveClass("nv-modal-panel--crm-new");
-  expect(dialog.parentElement).not.toHaveClass("nv-modal-backdrop--crm-new");
+  expect(dialog).toHaveClass("nv-modal-panel--crm-new");
+  expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
+});
+
+it("переключает только оформление, сохраняя черновик, скрытые теги и нетронутые поля", async () => {
+  setAccessToken("токен");
+  const shipmentWithHiddenTag = {
+    ...SHIPMENT,
+    address_unloading: "Склад на улице Ленина",
+    tags: [{ id: 17, name: "Важный тег", color: "purple" }],
+  };
+  server = startFakeApi([
+    ...commonRoutes(shipmentWithHiddenTag),
+    {
+      method: "PATCH",
+      path: "/shipments/101",
+      response: (body: unknown) => ({ ...shipmentWithHiddenTag, ...(body as object) }),
+    },
+  ]);
+
+  const user = userEvent.setup();
+  renderShipment();
+
+  const addressLoading = await screen.findByLabelText("Адрес погрузки");
+  await user.type(addressLoading, "Пункт на улице Мира");
+  await user.click(screen.getByRole("button", { name: "Меню профиля" }));
+  await user.click(screen.getByRole("switch", { name: "Новый вид" }));
+
+  await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "new"));
+  expect(addressLoading).toHaveValue("Пункт на улице Мира");
+  expect(document.querySelector(".crm-shipment-record-header--new")).toBeInTheDocument();
+  expect(document.querySelectorAll(".crm-shipment-group")).toHaveLength(5);
+  expect(document.querySelectorAll(".crm-shipment-form-group--new")).toHaveLength(3);
+  expect(document.querySelectorAll(".crm-token-field--new")).toHaveLength(4);
+  expect(document.querySelector(".crm-lead-chatter--new")).toBeInTheDocument();
+  expect(document.querySelector(".crm-lead-notebook--new")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(server?.called("PATCH", "/shipments/101")).toBe(true));
+
+  const patch = server.calls.find(
+    (call) => call.method === "PATCH" && call.url.includes("/shipments/101"),
+  );
+  expect(patch?.body).toMatchObject({
+    address_loading: "Пункт на улице Мира",
+    address_unloading: "Склад на улице Ленина",
+    tag_ids: [17],
+  });
+  expect(
+    server.calls.some((call) => call.method === "POST" && call.url.includes("/shipments")),
+  ).toBe(false);
 });
 
 it("защищает даже новую заявку без выбранного лида", async () => {
@@ -705,6 +754,31 @@ it("копирует заявку в новый черновик без номе
   expect(body).not.toHaveProperty("attachments");
 });
 
+it("в новом виде копия остаётся черновиком с пустым номером до явного сохранения", async () => {
+  localStorage.setItem("crm.ui.1.v1", "new");
+  setAccessToken("токен");
+  server = startFakeApi(commonRoutes());
+
+  const user = userEvent.setup();
+  const { router } = renderShipment();
+
+  await screen.findByLabelText("Номер заявки");
+  await user.click(await screen.findByRole("button", { name: "Копировать заявку" }));
+
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe("/shipments/new");
+    expect(router.state.location.search).toBe("?copy=101");
+  });
+  expect(await screen.findByText("Копия заявки")).toBeVisible();
+  const number = (await screen.findByLabelText("Номер заявки")) as HTMLInputElement;
+  await waitFor(() => expect(number.value).toBe(""));
+  expect(screen.getByRole("button", { name: "Сохранить" })).toBeVisible();
+  expect(document.documentElement).toHaveAttribute("data-ui", "new");
+  expect(
+    server.calls.some((call) => call.method === "POST" && call.url.includes("/shipments")),
+  ).toBe(false);
+});
+
 it("менеджер не видит действие безвозвратного удаления заявки", async () => {
   setAccessToken("токен");
   server = startFakeApi(commonRoutes());
@@ -713,6 +787,20 @@ it("менеджер не видит действие безвозвратног
 
   await screen.findByLabelText("Номер заявки");
   expect(screen.queryByRole("button", { name: "Удалить заявку" })).not.toBeInTheDocument();
+});
+
+it("в новом виде диалог удаления получает явный CRM-вариант", async () => {
+  localStorage.setItem("crm.ui.1.v1", "new");
+  setAccessToken("токен");
+  server = startFakeApi(commonRoutes(SHIPMENT, ADMIN));
+
+  const user = userEvent.setup();
+  renderShipment();
+  await user.click(await screen.findByRole("button", { name: "Удалить заявку" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Удаление заявки" });
+  expect(dialog).toHaveClass("nv-modal-panel--crm-new");
+  expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
 });
 
 it("администратор удаляет заявку только после подтверждения и возвращается к списку", async () => {

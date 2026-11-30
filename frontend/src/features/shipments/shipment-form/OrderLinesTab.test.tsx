@@ -19,6 +19,7 @@ type Props = {
   carrierPrice?: string;
   carrierTax?: string;
   deductionRate?: number | null;
+  newView?: boolean;
 };
 
 function renderTab(props: Props = {}) {
@@ -34,6 +35,7 @@ function renderTab(props: Props = {}) {
       customerTax={props.customerTax ?? "vat_22"}
       carrierPrice={props.carrierPrice ?? ""}
       carrierTax={props.carrierTax ?? "vat_22"}
+      newView={props.newView}
       deductionRate={props.deductionRate === undefined ? 0.25 : props.deductionRate}
       {...handlers}
     />,
@@ -57,6 +59,40 @@ function renderTab(props: Props = {}) {
 }
 
 describe("расчёт налога и маржи", () => {
+  it("добавляет оформление нового вида без изменения расчёта маржи", () => {
+    const tab = renderTab({
+      customerPrice: "122000",
+      customerTax: "vat_22",
+      carrierPrice: "80000",
+      carrierTax: "no_vat",
+      newView: true,
+    });
+
+    expect(tab.container.querySelector(".crm-shipment-order-lines--new")).toBeInTheDocument();
+    expect(
+      tab.container.querySelector(".crm-shipment-order-lines__table--new"),
+    ).toBeInTheDocument();
+    expect(tab.container.querySelector(".crm-shipment-order-lines__total-value--new")).toHaveClass(
+      "is-positive",
+    );
+    expect(tab.margin()).toBe("15 000,00");
+  });
+
+  it("подсвечивает отрицательную маржу в новом виде, не меняя расчёт", () => {
+    const tab = renderTab({
+      customerPrice: "100",
+      customerTax: "no_vat",
+      carrierPrice: "200",
+      carrierTax: "no_vat",
+      newView: true,
+    });
+
+    const margin = tab.container.querySelector(".crm-shipment-order-lines__total-value--new");
+    expect(margin).toHaveClass("is-negative");
+    expect(margin).not.toHaveClass("is-positive");
+    expect(tab.margin()).toBe("-75,00");
+  });
+
   it("вычитает НДС 22% из цены заказчика и показывает сумму без налога", () => {
     const tab = renderTab({ customerPrice: "122000", customerTax: "vat_22" });
 

@@ -31,6 +31,8 @@ type LoadingGroupProps = {
   onLoadingDateFromChange: (value: string) => void;
   onLoadingDateToChange: (value: string) => void;
   onLoadingTimeFromChange: (value: string) => void;
+  /** Необязательный визуальный вариант формы заявки. */
+  newView?: boolean;
 };
 
 export function LoadingGroup({
@@ -46,15 +48,17 @@ export function LoadingGroup({
   onLoadingDateFromChange,
   onLoadingDateToChange,
   onLoadingTimeFromChange,
+  newView = false,
 }: LoadingGroupProps) {
   return (
-    <div>
-      <InnerGroup title="Информация о погрузке">
+    <div className={newView ? "crm-shipment-group crm-shipment-group--loading" : undefined}>
+      <InnerGroup title={newView ? "Погрузка" : "Информация о погрузке"}>
         <Field label="Города погрузки" htmlFor="ship-load-cities">
           <TokenField
             id="ship-load-cities"
             placeholder="Город + Enter"
             value={loadingCities}
+            variant={newView ? "new" : "legacy"}
             onChange={(v) => onLoadingCitiesChange(v)}
           />
         </Field>

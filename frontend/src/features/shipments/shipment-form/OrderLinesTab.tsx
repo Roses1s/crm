@@ -26,6 +26,8 @@ type OrderLinesTabProps = {
   customerTax: string;
   carrierPrice: string;
   carrierTax: string;
+  /** Только визуальный вариант; формулы и значения остаются прежними. */
+  newView?: boolean;
   /** Ставку вычета знает только сервер (GET /meta): локальной копии нет
    *  (Т-08). */
   deductionRate: number | null;
@@ -42,6 +44,7 @@ export function OrderLinesTab({
   customerTax,
   carrierPrice,
   carrierTax,
+  newView = false,
   deductionRate,
   onCustomerPriceChange,
   onCustomerTaxChange,
@@ -62,9 +65,11 @@ export function OrderLinesTab({
   const td = "px-3 py-2 align-middle";
 
   return (
-    <div>
+    <div className={newView ? "crm-shipment-order-lines--new" : ""}>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] border-collapse text-[13px]">
+        <table
+          className={`w-full min-w-[720px] border-collapse text-[13px]${newView ? " crm-shipment-order-lines__table--new" : ""}`}
+        >
           <thead className="bg-odoo-surface-sunken text-odoo-text-muted">
             <tr className="border-b border-odoo-border">
               <th rowSpan={2} className={th}>
@@ -145,10 +150,22 @@ export function OrderLinesTab({
           </tbody>
         </table>
       </div>
-      <div className="mt-3 flex justify-end">
+      <div
+        className={`mt-3 flex justify-end${newView ? " crm-shipment-order-lines__total-wrap--new" : ""}`}
+      >
         <div className="flex items-center gap-3 px-3 py-2 text-[13px]">
-          <span className="font-medium text-odoo-text-muted">Маржа</span>
-          <span className="font-semibold text-odoo-text">
+          <span
+            className={`font-medium text-odoo-text-muted${newView ? " crm-shipment-order-lines__total-label--new" : ""}`}
+          >
+            Маржа
+          </span>
+          <span
+            className={`font-semibold text-odoo-text${
+              newView
+                ? ` crm-shipment-order-lines__total-value--new${margin == null ? "" : margin < 0 ? " is-negative" : " is-positive"}`
+                : ""
+            }`}
+          >
             {margin != null ? formatMoney(margin) : "—"}
           </span>
         </div>

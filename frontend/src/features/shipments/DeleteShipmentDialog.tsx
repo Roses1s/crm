@@ -3,19 +3,21 @@ import { Modal } from "@/shared/ui/modal";
 /** Подтверждение безвозвратного удаления заявки и всех её данных. */
 export function DeleteShipmentDialog({
   shipmentNumber,
+  newView = false,
   pending,
   error,
   onCancel,
   onConfirm,
 }: {
   shipmentNumber: string;
+  newView?: boolean;
   pending: boolean;
   error: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
-    <Modal label="Удаление заявки" onClose={onCancel}>
+    <Modal label="Удаление заявки" onClose={onCancel} variant={newView ? "crm-new" : "default"}>
       <div>
         <h3 className="text-[15px] font-semibold text-odoo-text">Удалить заявку безвозвратно?</h3>
         <p className="mt-2 text-[13px] leading-relaxed text-odoo-text-muted">

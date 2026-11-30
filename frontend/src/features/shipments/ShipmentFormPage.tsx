@@ -1,4 +1,4 @@
-import { Copy, FileText, Trash2 } from "lucide-react";
+import { Check, Copy, FileText, Trash2, Truck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -24,6 +24,7 @@ import {
 } from "@/shared/api/hooks";
 import type { Attachment } from "@/shared/types";
 import { Chatter } from "@/shared/ui/chatter";
+import { useUiView } from "@/shared/lib/ui-view";
 import { FilePreview } from "@/shared/ui/file-preview";
 import { UnsavedChangesDialog } from "@/shared/ui/unsaved-changes-dialog";
 import {
@@ -49,6 +50,8 @@ import { ShipmentHeaderGroup } from "./shipment-form/ShipmentHeaderGroup";
 import { UnloadingGroup } from "./shipment-form/UnloadingGroup";
 import { STextarea } from "./shipment-form/fields";
 import { DeleteShipmentDialog } from "./DeleteShipmentDialog";
+import "@/features/crm/lead-form-new-view.css";
+import "./shipment-form-new-view.css";
 
 // Этапы заявки образуют единую воронку (Новая → … → Машина выгрузилась).
 // Статусбар обращается к этапам по числовым id, поэтому рядом со значением
@@ -148,6 +151,8 @@ function ShipmentForm({ id }: { id?: string }) {
   const [leadSearch, setLeadSearch] = useState("");
 
   const { data: currentUser } = useMe();
+  const [uiView] = useUiView(currentUser?.id);
+  const newView = uiView === "new";
   // Ставку вычета маржи берём с сервера: единственная копия живёт в
   // бэкенде (Т-08), фронтенд свою не держит.
   const { data: meta } = useMeta();
@@ -472,9 +477,14 @@ function ShipmentForm({ id }: { id?: string }) {
   }
 
   const currentStageId = isNew ? 0 : (STAGES.find((s) => s.value === shipment?.status)?.id ?? 0);
+  const formLoading = shipmentLoading && (!isNew || isCopy);
 
   const selectedLead = leads.find((l) => l.id === form.lead_id) ?? selectedLeadDetails;
   const title = shipment?.lead_name || selectedLead?.name || "Новая заявка";
+  const isAdmin = currentUser?.role === "admin";
+  const shipmentStatusName = isNew
+    ? "Новая"
+    : (STAGES.find((stage) => stage.value === shipment?.status)?.name ?? "Новая");
 
   const composerInitial = (currentUser?.first_name || currentUser?.email || "Я")
     .slice(0, 1)
@@ -482,6 +492,7 @@ function ShipmentForm({ id }: { id?: string }) {
 
   const chatter = !isNew ? (
     <Chatter
+      variant={newView ? "new" : "legacy"}
       timeline={timeline}
       authorInitials={composerInitial}
       attachments={attachments}
@@ -514,7 +525,7 @@ function ShipmentForm({ id }: { id?: string }) {
           { label: isCopy ? "Копия заявки" : isNew ? "Новая заявка" : title },
         ]}
         cog={
-          !isNew ? (
+          !newView && !isNew ? (
             <>
               <button
                 type="button"
@@ -543,15 +554,17 @@ function ShipmentForm({ id }: { id?: string }) {
           ) : undefined
         }
         status={
-          <FormStatusIndicator
-            dirty={dirty}
-            saving={saving}
-            onSave={() => submit({ manual: true })}
-            onDiscard={discard}
-          />
+          newView ? undefined : (
+            <FormStatusIndicator
+              dirty={dirty}
+              saving={saving}
+              onSave={() => submit({ manual: true })}
+              onDiscard={discard}
+            />
+          )
         }
         stats={
-          !isNew && selectedLead ? (
+          !newView && !isNew && selectedLead ? (
             <Link
               to={`/crm/leads/${selectedLead.id}`}
               className="inline-flex h-[34px] items-center gap-2 rounded-[4px] border border-odoo-border bg-odoo-surface px-2.5 text-[13px] text-odoo-text transition-colors hover:bg-odoo-bg"
@@ -563,39 +576,162 @@ function ShipmentForm({ id }: { id?: string }) {
         }
       />
 
-      <FormWorkspace aside={chatter}>
-        <main className="min-w-0 flex-1 lg:overflow-y-auto">
+      {newView && (
+        <section
+          aria-label="Карточка заявки"
+          className="crm-lead-record-header crm-shipment-record-header--new"
+        >
+          <div className="crm-lead-record-header__identity">
+            <span className="crm-lead-record-header__logo" aria-hidden="true">
+              <Truck size={21} strokeWidth={1.8} />
+            </span>
+            <div className="crm-lead-record-header__title-group">
+              <h1 className="crm-lead-record-header__title">
+                <input
+                  type="text"
+                  aria-label="Номер заявки"
+                  autoComplete="off"
+                  placeholder={isNew ? "Введётся автоматически" : "Номер заявки"}
+                  disabled={formLoading || (isCopy && shipmentLoadFailed)}
+                  value={form.number}
+                  onChange={(event) => set("number", event.target.value)}
+                />
+              </h1>
+              <div className="crm-lead-record-header__meta">
+                <span className="crm-shipment-record-header__status">{shipmentStatusName}</span>
+                <span>{selectedLead?.name || shipment?.lead_name || "Лид не выбран"}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="crm-lead-record-header__actions">
+            <div className="crm-lead-record-header__save">
+              {formLoading ? (
+                <span className="crm-lead-record-header__save-state is-saving" role="status">
+                  Загрузка…
+                </span>
+              ) : saving ? (
+                <span className="crm-lead-record-header__save-state is-saving" role="status">
+                  Сохранение…
+                </span>
+              ) : dirty ? (
+                <>
+                  <span className="crm-lead-record-header__save-state" role="status">
+                    Не сохранено
+                  </span>
+                  <button
+                    type="button"
+                    className="crm-lead-record-header__button"
+                    disabled={saving}
+                    onClick={discard}
+                  >
+                    Отменить
+                  </button>
+                  <button
+                    type="button"
+                    className="crm-lead-record-header__button is-primary"
+                    disabled={saving}
+                    onClick={() => submit({ manual: true })}
+                  >
+                    Сохранить
+                  </button>
+                </>
+              ) : (
+                <span className="crm-lead-record-header__save-state is-saved" role="status">
+                  <Check size={14} strokeWidth={2.2} aria-hidden="true" />
+                  {isNew ? "Новая заявка" : "Сохранено"}
+                </span>
+              )}
+            </div>
+
+            {!isNew && shipment && (
+              <Link
+                to={`/crm/leads/${shipment.lead_id}`}
+                className="crm-lead-record-header__button"
+              >
+                <FileText size={15} aria-hidden="true" />
+                Открыть лид
+              </Link>
+            )}
+            {!isNew && (
+              <button
+                type="button"
+                aria-label="Копировать заявку"
+                title="Создать новую заявку на основе этой"
+                className="crm-lead-record-header__button"
+                onClick={() => navigate(`/shipments/new?copy=${encodeURIComponent(id ?? "")}`)}
+              >
+                <Copy size={15} aria-hidden="true" />
+                Копировать
+              </button>
+            )}
+            {!isNew && isAdmin && shipment && (
+              <button
+                type="button"
+                aria-label="Удалить заявку"
+                title="Безвозвратно удалить заявку"
+                disabled={saving || deleteShipment.isPending}
+                className="crm-lead-record-header__button is-danger"
+                onClick={openDeleteDialog}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                Удалить
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      <FormWorkspace
+        aside={chatter}
+        className={newView ? "crm-lead-workspace--new" : ""}
+        asideClassName={newView ? "crm-lead-chatter-column--new" : ""}
+      >
+        <main
+          className={`min-w-0 flex-1 lg:overflow-y-auto${newView ? " crm-shipment-form-main--new" : ""}`}
+        >
           <FormStatusbar
             items={STAGES.map((s) => ({ id: s.id, name: s.name }))}
             current={currentStageId}
             disabled={setStatus.isPending || isNew}
             onSelect={selectStage}
+            visibleCount={newView ? 4 : 5}
+            showOverflowCount={newView}
+            className={newView ? "crm-lead-stagebar" : ""}
+            portalOverflowMenu={newView}
           />
 
-          <FormSheetBg>
+          <FormSheetBg className={newView ? "crm-lead-form-sheet-bg--new" : ""}>
             {error && <FormAlert>{error}</FormAlert>}
 
-            <FormSheet>
+            <FormSheet className={newView ? "crm-lead-form-sheet--new" : ""}>
               {isCopy && shipmentLoadFailed ? (
                 <FormAlert>Не удалось загрузить исходную заявку для копирования.</FormAlert>
-              ) : shipmentLoading && (!isNew || isCopy) ? (
+              ) : formLoading ? (
                 <FormSkeleton />
               ) : (
                 <>
-                  <FormTitle>
-                    <OdooInput
-                      aria-label="Номер заявки"
-                      placeholder={isNew ? "Введётся автоматически" : "Номер заявки"}
-                      className="!px-0 !text-[24px] !leading-[34px]"
-                      value={form.number}
-                      onChange={(e) => set("number", e.target.value)}
-                    />
-                  </FormTitle>
+                  {!newView && (
+                    <FormTitle>
+                      <OdooInput
+                        aria-label="Номер заявки"
+                        placeholder={isNew ? "Введётся автоматически" : "Номер заявки"}
+                        className="!px-0 !text-[24px] !leading-[34px]"
+                        value={form.number}
+                        onChange={(e) => set("number", e.target.value)}
+                      />
+                    </FormTitle>
+                  )}
 
                   {/* --- Шапка: своя компания и заказчик (заказчик привязан к лиду) --- */}
-                  <FormGroup>
+                  <FormGroup
+                    className={
+                      newView ? "crm-shipment-form-group--new crm-shipment-form-group--header" : ""
+                    }
+                  >
                     <ShipmentHeaderGroup
                       isNew={isNew}
+                      newView={newView}
                       createdAt={form.created_at}
                       onCreatedAtChange={(v) => set("created_at", v)}
                       leadSearch={leadSearch}
@@ -612,8 +748,9 @@ function ShipmentForm({ id }: { id?: string }) {
                   </FormGroup>
 
                   {/* --- Погрузка / Выгрузка --- */}
-                  <FormGroup>
+                  <FormGroup className={newView ? "crm-shipment-form-group--new" : ""}>
                     <LoadingGroup
+                      newView={newView}
                       loadingCities={form.loading_cities}
                       addressLoading={form.address_loading}
                       contactLoadingName={form.contact_loading_name}
@@ -629,6 +766,7 @@ function ShipmentForm({ id }: { id?: string }) {
                     />
 
                     <UnloadingGroup
+                      newView={newView}
                       unloadingCities={form.unloading_cities}
                       addressUnloading={form.address_unloading}
                       contactUnloadingName={form.contact_unloading_name}
@@ -645,8 +783,9 @@ function ShipmentForm({ id }: { id?: string }) {
                   </FormGroup>
 
                   {/* --- Перевозчик / Груз --- */}
-                  <FormGroup>
+                  <FormGroup className={newView ? "crm-shipment-form-group--new" : ""}>
                     <CarrierGroup
+                      newView={newView}
                       carrierName={form.carrier_name}
                       carrierInn={form.carrier_inn}
                       carrierContact={form.carrier_contact}
@@ -672,6 +811,7 @@ function ShipmentForm({ id }: { id?: string }) {
                     />
 
                     <CargoGroup
+                      newView={newView}
                       cargoType={form.cargo_type}
                       cargoPackaging={form.cargo_packaging}
                       cargoVolume={form.cargo_volume}
@@ -693,6 +833,7 @@ function ShipmentForm({ id }: { id?: string }) {
 
                   {/* --- Вкладки: позиции заказа / прочая информация --- */}
                   <Notebook
+                    className={newView ? "crm-lead-notebook--new" : ""}
                     active={tab}
                     onSelect={setTab}
                     tabs={[
@@ -701,6 +842,7 @@ function ShipmentForm({ id }: { id?: string }) {
                         label: "Позиции заказа",
                         content: (
                           <OrderLinesTab
+                            newView={newView}
                             customerPrice={form.customer_price}
                             customerTax={form.customer_tax}
                             carrierPrice={form.carrier_price}
@@ -738,6 +880,7 @@ function ShipmentForm({ id }: { id?: string }) {
       {blocker.state === "blocked" && (
         <UnsavedChangesDialog
           saving={saving}
+          variant={newView ? "crm-new" : "default"}
           canSave={!!form.lead_id && (isNew || form.number.trim().length > 0)}
           error={error}
           onSaveAndLeave={saveAndLeave}
@@ -748,6 +891,7 @@ function ShipmentForm({ id }: { id?: string }) {
       {deleteOpen && shipment && (
         <DeleteShipmentDialog
           shipmentNumber={shipment.number}
+          newView={newView}
           pending={deleteShipment.isPending}
           error={
             deleteShipment.isError
@@ -758,7 +902,13 @@ function ShipmentForm({ id }: { id?: string }) {
           onConfirm={deleteForever}
         />
       )}
-      {preview && <FilePreview file={preview} onClose={() => setPreview(null)} />}
+      {preview && (
+        <FilePreview
+          file={preview}
+          variant={newView ? "new" : "legacy"}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </AppShell>
   );
 }

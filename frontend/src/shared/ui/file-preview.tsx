@@ -10,7 +10,16 @@ const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
 
 /** Модальное окно просмотра: картинки и PDF показываем, остальное — скачиваем. */
-export function FilePreview({ file, onClose }: { file: Attachment; onClose: () => void }) {
+export function FilePreview({
+  file,
+  onClose,
+  variant = "legacy",
+}: {
+  file: Attachment;
+  onClose: () => void;
+  /** Визуальный вариант задаётся явно; поведение просмотра остаётся прежним. */
+  variant?: "legacy" | "new";
+}) {
   const { url, failed } = useObjectUrl(file);
   const kind = previewKind(file);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -86,7 +95,7 @@ export function FilePreview({ file, onClose }: { file: Attachment; onClose: () =
       role="dialog"
       aria-modal="true"
       aria-label={`Просмотр файла ${file.name}`}
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-odoo-overlay/60 p-4"
+      className={`fixed inset-0 z-[70] flex items-center justify-center bg-odoo-overlay/60 p-4${variant === "new" ? " crm-file-preview--new" : ""}`}
     >
       <button
         type="button"
@@ -94,8 +103,10 @@ export function FilePreview({ file, onClose }: { file: Attachment; onClose: () =
         className="absolute inset-0 cursor-default"
         onClick={onClose}
       />
-      <div className="relative flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-[4px] border border-odoo-border bg-odoo-surface shadow-lg">
-        <div className="flex items-center gap-2 border-b border-odoo-border-light px-3 py-2">
+      <div
+        className={`relative flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-[4px] border border-odoo-border bg-odoo-surface shadow-lg${variant === "new" ? " crm-file-preview__panel--new" : ""}`}
+      >
+        <div className="flex items-center gap-2 border-b border-odoo-border-light px-3 py-2 crm-file-preview__header">
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-odoo-text">
             {file.name}
           </span>
@@ -165,7 +176,7 @@ export function FilePreview({ file, onClose }: { file: Attachment; onClose: () =
 
         <div
           ref={viewportRef}
-          className="flex min-h-[200px] items-center justify-center overflow-auto bg-odoo-bg p-3"
+          className="flex min-h-[200px] items-center justify-center overflow-auto bg-odoo-bg p-3 crm-file-preview__viewport"
         >
           {failed && <p className="text-[13px] text-odoo-danger">Не удалось загрузить файл</p>}
           {!failed && !url && <p className="text-[13px] text-odoo-text-muted">Загрузка…</p>}

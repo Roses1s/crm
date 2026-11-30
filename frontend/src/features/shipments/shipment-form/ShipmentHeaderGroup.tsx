@@ -38,6 +38,8 @@ type ShipmentHeaderGroupProps = {
   customerInn?: string;
   customerContact: string;
   onCustomerContactChange: (value: string) => void;
+  /** Необязательный визуальный вариант формы заявки. */
+  newView?: boolean;
 };
 
 export function ShipmentHeaderGroup({
@@ -54,9 +56,10 @@ export function ShipmentHeaderGroup({
   customerInn,
   customerContact,
   onCustomerContactChange,
+  newView = false,
 }: ShipmentHeaderGroupProps) {
   return (
-    <div>
+    <div className={newView ? "crm-shipment-group crm-shipment-group--header" : undefined}>
       <InnerGroup title="Заявка">
         <Field label="Компания">
           <span className="px-1.5 py-[3px] text-odoo-text">{OWN_COMPANY}</span>

@@ -1157,6 +1157,16 @@ html[data-ui="new"] .crm-quick-shipment__token--new > input {
   font-size: 12px;
 }
 
+html[data-ui="new"] .crm-quick-shipment--new .crm-token-field--new > span {
+  background: var(--nv-accent-soft);
+  color: var(--nv-accent-ink);
+}
+
+html[data-ui="new"] .crm-quick-shipment--new .crm-token-field--new > span button:hover {
+  background: color-mix(in srgb, var(--nv-accent) 14%, transparent);
+  opacity: 1;
+}
+
 html[data-ui="new"] .crm-quick-shipment__title {
   margin-bottom: 2px;
 }

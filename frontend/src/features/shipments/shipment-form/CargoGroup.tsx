@@ -41,6 +41,8 @@ type CargoGroupProps = {
   onBodyTypeChange: (next: string[]) => void;
   onLoadingMethodChange: (next: string[]) => void;
   onTransportTypeChange: (value: string) => void;
+  /** Необязательный визуальный вариант формы заявки. */
+  newView?: boolean;
 };
 
 export function CargoGroup({
@@ -60,10 +62,11 @@ export function CargoGroup({
   onBodyTypeChange,
   onLoadingMethodChange,
   onTransportTypeChange,
+  newView = false,
 }: CargoGroupProps) {
   return (
-    <div>
-      <InnerGroup title="Информация о грузе">
+    <div className={newView ? "crm-shipment-group crm-shipment-group--cargo" : undefined}>
+      <InnerGroup title={newView ? "Груз" : "Информация о грузе"}>
         <Field label="Тип груза" htmlFor="ship-cargo-type">
           <SInput
             id="ship-cargo-type"
@@ -107,6 +110,7 @@ export function CargoGroup({
             id="ship-body-type"
             placeholder="Например: изотерм + Enter"
             value={bodyType}
+            variant={newView ? "new" : "legacy"}
             onChange={(v) => onBodyTypeChange(v)}
           />
         </Field>
@@ -115,6 +119,7 @@ export function CargoGroup({
             id="ship-load-method"
             placeholder="Например: задняя + Enter"
             value={loadingMethod}
+            variant={newView ? "new" : "legacy"}
             onChange={(v) => onLoadingMethodChange(v)}
           />
         </Field>

@@ -13,12 +13,15 @@ export function TokenField({
   id,
   placeholder,
   className = "",
+  variant = "legacy",
 }: {
   value: string[];
   onChange: (next: string[]) => void;
   id?: string;
   placeholder?: string;
   className?: string;
+  /** Визуальный вариант не меняет состав и обработку значений. */
+  variant?: "legacy" | "new";
 }) {
   const [draft, setDraft] = useState("");
 
@@ -30,7 +33,7 @@ export function TokenField({
 
   return (
     <div
-      className={`flex w-full flex-wrap items-center gap-1 rounded-[3px] border px-1.5 py-[3px] transition-colors focus-within:border-odoo-focus/60${className ? ` ${className}` : ""} ${
+      className={`flex w-full flex-wrap items-center gap-1 rounded-[3px] border px-1.5 py-[3px] transition-colors focus-within:border-odoo-focus/60${variant === "new" ? " crm-token-field--new" : ""}${className ? ` ${className}` : ""} ${
         value.length > 0
           ? "border-transparent bg-odoo-primary-soft/50 hover:bg-odoo-primary-soft/70"
           : "border-transparent bg-transparent hover:border-odoo-border/50"

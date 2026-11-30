@@ -26,6 +26,8 @@ type UnloadingGroupProps = {
   onUnloadingDateFromChange: (value: string) => void;
   onUnloadingDateToChange: (value: string) => void;
   onUnloadingTimeFromChange: (value: string) => void;
+  /** Необязательный визуальный вариант формы заявки. */
+  newView?: boolean;
 };
 
 export function UnloadingGroup({
@@ -41,15 +43,17 @@ export function UnloadingGroup({
   onUnloadingDateFromChange,
   onUnloadingDateToChange,
   onUnloadingTimeFromChange,
+  newView = false,
 }: UnloadingGroupProps) {
   return (
-    <div>
-      <InnerGroup title="Информация о выгрузке">
+    <div className={newView ? "crm-shipment-group crm-shipment-group--unloading" : undefined}>
+      <InnerGroup title={newView ? "Выгрузка" : "Информация о выгрузке"}>
         <Field label="Города выгрузки" htmlFor="ship-unload-cities">
           <TokenField
             id="ship-unload-cities"
             placeholder="Город + Enter"
             value={unloadingCities}
+            variant={newView ? "new" : "legacy"}
             onChange={(v) => onUnloadingCitiesChange(v)}
           />
         </Field>

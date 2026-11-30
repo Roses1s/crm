@@ -114,6 +114,7 @@ export function QuickCreateShipmentDialog({
               value={loadingCities}
               onChange={setLoadingCities}
               placeholder="Город + Enter"
+              variant={newView ? "new" : "legacy"}
               className={newView ? "crm-quick-shipment__token--new" : ""}
             />
           </div>
@@ -126,6 +127,7 @@ export function QuickCreateShipmentDialog({
               value={unloadingCities}
               onChange={setUnloadingCities}
               placeholder="Город + Enter"
+              variant={newView ? "new" : "legacy"}
               className={newView ? "crm-quick-shipment__token--new" : ""}
             />
           </div>

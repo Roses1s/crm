@@ -34,6 +34,8 @@ type CarrierGroupProps = {
   onDriverPhoneChange: (value: string) => void;
   onDriverPassportChange: (value: string) => void;
   onCarrierSignerChange: (value: string) => void;
+  /** Необязательный визуальный вариант формы заявки. */
+  newView?: boolean;
 };
 
 export function CarrierGroup({
@@ -59,10 +61,11 @@ export function CarrierGroup({
   onDriverPhoneChange,
   onDriverPassportChange,
   onCarrierSignerChange,
+  newView = false,
 }: CarrierGroupProps) {
   return (
-    <div>
-      <InnerGroup title="Сведения о перевозчике">
+    <div className={newView ? "crm-shipment-group crm-shipment-group--carrier" : undefined}>
+      <InnerGroup title={newView ? "Перевозчик" : "Сведения о перевозчике"}>
         <Field label="Перевозчик" htmlFor="ship-carrier-name">
           {/* Перевозчика просто вписывают текстом — любого,
           без выбора из справочника (справочника больше нет). */}

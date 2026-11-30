@@ -253,6 +253,44 @@ test("меню скрытых этапов открывается, остаёт�
   await expect.poll(() => selectedStages).toEqual([105, initialStageId]);
 });
 
+test("быстрое создание заявки использует новый визуальный вариант без лишних запросов", async ({
+  page,
+}) => {
+  await openNewLead(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/shipments") && request.method() !== "GET") {
+      writes.push(`${request.method()} ${request.url()}`);
+    }
+  });
+
+  await page.getByRole("button", { name: "Создать заявку" }).click();
+  const dialog = page.getByRole("dialog", { name: "Новая заявка" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveClass(/nv-modal-panel--crm-new/);
+  await expect(dialog).toHaveClass(/crm-quick-shipment-modal/);
+  await expect(dialog.locator("xpath=..")).toHaveClass(/nv-modal-backdrop--crm-new/);
+  await expect(dialog.locator(".crm-quick-shipment--new")).toBeVisible();
+  await expect(dialog.locator(".crm-token-field--new")).toHaveCount(2);
+  await expect(dialog.getByRole("button", { name: "Отмена" })).toHaveAttribute(
+    "data-nv-variant",
+    "secondary",
+  );
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(dialog).toBeVisible();
+    const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(documentWidth).toBeLessThanOrEqual(width);
+  }
+
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
 test("постороннее окно администрирования сохраняет оформление без варианта CRM-диалога", async ({
   page,
 }) => {
@@ -264,7 +302,7 @@ test("постороннее окно администрирования сох�
   const dialog = page.getByRole("dialog", { name: "Карточка сотрудника" });
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toHaveClass(/nv-modal-panel--crm-new/);
-  await expect(dialog.locator("..")).not.toHaveClass(/nv-modal-backdrop--crm-new/);
+  await expect(dialog.locator("xpath=..")).not.toHaveClass(/nv-modal-backdrop--crm-new/);
   await dialog
     .locator("input")
     .first()

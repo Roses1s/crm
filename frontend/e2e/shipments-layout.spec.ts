@@ -231,3 +231,66 @@ test("список заявок: геометрия, цвета, прокрут�
     await expectNoPageOverflow(page, width);
   }
 });
+
+test("карточка заявки и копия сохраняют черновик при переключении вида", async ({ page }) => {
+  await selectAppearance(page, "new", "light");
+  await signIn(page, "new");
+  await page.goto("/shipments");
+
+  const sourceLink = page.getByRole("link", { name: "PW-161" });
+  await expect(sourceLink).toBeVisible();
+  await sourceLink.click();
+  await expect(page).toHaveURL(/\/shipments\/\d+$/);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+  await expect(page.locator(".crm-shipment-record-header--new")).toBeVisible();
+  await expect(page.locator(".crm-shipment-group")).toHaveCount(5);
+  await expect(page.locator(".crm-token-field--new")).toHaveCount(4);
+  await expect(page.locator(".crm-lead-chatter--new")).toBeVisible();
+
+  for (const width of [1568, 900, 680, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator(".crm-shipment-record-header--new")).toBeVisible();
+    await expectNoPageOverflow(page, width);
+  }
+
+  await page.setViewportSize({ width: 1568, height: 900 });
+  const sourceUrl = page.url();
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/shipments") && request.method() !== "GET") {
+      writes.push(`${request.method()} ${request.url()}`);
+    }
+  });
+  await page.getByRole("button", { name: "Копировать заявку" }).click();
+  await expect(page).toHaveURL(/\/shipments\/new\?copy=\d+$/);
+
+  const number = page.getByRole("textbox", { name: "Номер заявки" });
+  await expect(number).toHaveValue("");
+  const address = page.getByLabel("Адрес погрузки");
+  await address.fill("Черновой адрес из браузерного теста");
+  await expect(address).toHaveValue("Черновой адрес из браузерного теста");
+  expect(page.url()).not.toBe(sourceUrl);
+  expect(writes).toEqual([]);
+
+  await page.getByRole("button", { name: "Меню профиля" }).click();
+  const viewSwitch = page.getByRole("switch", { name: "Новый вид" });
+  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
+  await viewSwitch.click();
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await expect(page.locator(".crm-shipment-group")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("");
+  await expect(page.getByLabel("Адрес погрузки")).toHaveValue(
+    "Черновой адрес из браузерного теста",
+  );
+  expect(writes).toEqual([]);
+
+  await page.getByRole("button", { name: "Меню профиля" }).click();
+  await page.getByRole("switch", { name: "Новый вид" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+  await expect(page.locator(".crm-shipment-group")).toHaveCount(5);
+  await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("");
+  await expect(page.getByLabel("Адрес погрузки")).toHaveValue(
+    "Черновой адрес из браузерного теста",
+  );
+  expect(writes).toEqual([]);
+});
