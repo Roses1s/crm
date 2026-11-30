@@ -282,8 +282,14 @@ test("быстрое создание заявки использует новы
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 720 });
     await expect(dialog).toBeVisible();
-    const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(documentWidth).toBeLessThanOrEqual(width);
+    // scrollWidth округляется до целого; как в проверке геометрии карточки,
+    // допускаем 1 px, но сам диалог обязан оставаться внутри viewport.
+    const horizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(horizontalOverflow, `horizontal overflow at viewport ${width}`).toBeLessThanOrEqual(1);
+    const dialogRight = await dialog.evaluate((element) => element.getBoundingClientRect().right);
+    expect(dialogRight).toBeLessThanOrEqual(width);
   }
 
   await dialog.getByRole("button", { name: "Отмена" }).click();
