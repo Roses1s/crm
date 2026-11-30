@@ -283,7 +283,6 @@ function AccountantFormDialog({
         <label className="mt-3 block">
           <span className={labelClass}>ФИО</span>
           <input
-            autoFocus
             required
             maxLength={255}
             className={inputClass}

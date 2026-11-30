@@ -116,7 +116,6 @@ export function UserFormDialog({ user, onClose }: { user?: User; onClose: () => 
           <label>
             <span className={labelCls}>Email</span>
             <input
-              autoFocus
               required
               type="email"
               className={inputCls}
