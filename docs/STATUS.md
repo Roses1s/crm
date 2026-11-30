@@ -31,8 +31,8 @@ browser seed.
 на отсутствие общего горизонтального overflow.
 
 Локально прошли frontend lint/format/`tsc -b`, строгая типизация новой E2E-спеки,
-Vitest **664/664** (82.77% statements, 80.91% branches, 79.56% functions,
-85.39% lines), build и `npm audit --audit-level=high` (7 moderate advisory
+Vitest **664/664** (82.71% statements, 80.86% branches, 79.56% functions,
+85.32% lines), build и `npm audit --audit-level=high` (7 moderate advisory
 `minimatch`, high нет). Build сохраняет предупреждения Rollup о Zod и чанке
 524.88 kB. Backend: Ruff/format/mypy, **227 passed / 8 skipped**, branch
 coverage 71%; SQLite `alembic upgrade head`/`alembic check` и оба `pip-audit`
@@ -42,16 +42,20 @@ coverage 71%; SQLite `alembic upgrade head`/`alembic check` и оба `pip-audit
 manager/colleague-этапах. Известное предупреждение seed: несовпадение метаданных
 passlib и `bcrypt` (`bcrypt.__about__`); команда завершается с кодом 0.
 
-Полный GitHub Actions
-[46422675955](https://github.com/Roses1s/crm/actions/runs/46422675955) на
-коммите `0c1cede` прошёл **6/6 jobs**, включая **31/31 Playwright-сценарий** на
+Итоговый GitHub Actions
+[46425675747](https://github.com/Roses1s/crm/actions/runs/46425675747) на SHA
+`4bf4258` прошёл **6/6 jobs** и **31/31 Playwright-сценарий без flaky** на
 тестовой PostgreSQL/Valkey-базе. Первый прогон `46421526079` выявил, что новые
-фикстуры попали в admin-этапы и сдвинули счётчики старых канбан-тестов; seed
-исправлен в `0c1cede`, после чего все сценарии прошли. Chromium локально
-отсутствует (загрузка ранее завершалась `ECONNRESET`), поэтому браузерный
-прогон выполнен в CI; отдельного ручного визуального просмотра не было. Production не менялся,
+фикстуры попали в admin-этапы и сдвинули счётчики канбана; seed исправлен в
+`0c1cede`. В прогоне `46423802854` обнаружилась гонка URL: начальный таймер
+debounce мог записать старые `search/view` поверх маршрута карточки. В `4bf4258`
+эффект перестал планировать таймер, когда поле поиска уже соответствует URL;
+следующий полный прогон прошёл без повторов. Chromium локально отсутствует
+(загрузка ранее завершалась `ECONNRESET`), поэтому браузерный прогон выполнен
+в CI; отдельного ручного визуального просмотра не было. Production не менялся,
 задания № 8–10 не начинались. Основная реализация — `ee61498`, исправление seed
-и повторная приёмка — `0c1cede` в `arena/900b2a73-crm`.
+— `0c1cede`, исправление URL и финальная браузерная приёмка — `4bf4258` в
+`arena/900b2a73-crm`.
 
 ## Задание № 6 — форма заявки и быстрое создание (завершено)
 
