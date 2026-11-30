@@ -19,6 +19,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CargoGroup } from "@/features/shipments/shipment-form/CargoGroup";
 
+const VIEW_VARIANTS = [
+  { name: "legacy", newView: false },
+  { name: "new", newView: true },
+] as const;
+
 type Values = {
   cargoType: string;
   cargoPackaging: string;
@@ -41,7 +46,7 @@ const EMPTY: Values = {
   transportType: "tent",
 };
 
-function renderGroup(values: Partial<Values> = {}) {
+function renderGroup(values: Partial<Values> = {}, newView = false) {
   const handlers = {
     onCargoTypeChange: vi.fn(),
     onCargoPackagingChange: vi.fn(),
@@ -52,7 +57,7 @@ function renderGroup(values: Partial<Values> = {}) {
     onLoadingMethodChange: vi.fn(),
     onTransportTypeChange: vi.fn(),
   };
-  const view = render(<CargoGroup {...EMPTY} {...values} {...handlers} />);
+  const view = render(<CargoGroup {...EMPTY} {...values} {...handlers} newView={newView} />);
   return { ...view, handlers };
 }
 
@@ -130,10 +135,26 @@ const FIELDS: {
   },
 ];
 
-describe("CargoGroup", () => {
+describe.each(VIEW_VARIANTS)("CargoGroup ($name)", ({ newView }) => {
+  const renderGroupForView = (values: Partial<Values> = {}) => renderGroup(values, newView);
+
+  it("рендерит соответствующий вариант блока и токен-полей", () => {
+    const { container } = renderGroupForView();
+    const block = container.querySelector(".crm-shipment-group--cargo");
+    const tokens = container.querySelectorAll(".crm-token-field--new");
+
+    if (newView) {
+      expect(block).toBeInTheDocument();
+      expect(tokens).toHaveLength(2);
+    } else {
+      expect(block).not.toBeInTheDocument();
+      expect(tokens).toHaveLength(0);
+    }
+    expect(screen.getByText(newView ? "Груз" : "Информация о грузе")).toBeVisible();
+  });
   it("каждое поле отдаёт значение только своему обработчику", async () => {
     const user = userEvent.setup();
-    const { handlers } = renderGroup();
+    const { handlers } = renderGroupForView();
 
     for (const field of FIELDS) {
       for (const handler of Object.values(handlers)) handler.mockClear();
@@ -161,7 +182,7 @@ describe("CargoGroup", () => {
   });
 
   it("подписи, id и порядок полей сохранены", () => {
-    renderGroup();
+    renderGroupForView();
 
     const labels = FIELDS.map((field) => {
       const label = document.querySelector(`label[for="${field.id}"]`);
@@ -178,7 +199,7 @@ describe("CargoGroup", () => {
   });
 
   it("варианты транспорта на месте и показывают выбранное", () => {
-    renderGroup({ transportType: "gazel" });
+    renderGroupForView({ transportType: "gazel" });
 
     const select = document.getElementById("ship-transport") as HTMLSelectElement;
     expect([...select.options].map((option) => [option.value, option.textContent])).toEqual([
@@ -194,7 +215,10 @@ describe("CargoGroup", () => {
 
   it("метки показываются чипами и убираются", async () => {
     const user = userEvent.setup();
-    const { handlers } = renderGroup({ bodyType: ["изотерм", "тент"], loadingMethod: ["задняя"] });
+    const { handlers } = renderGroupForView({
+      bodyType: ["изотерм", "тент"],
+      loadingMethod: ["задняя"],
+    });
 
     expect(screen.getByText("изотерм")).toBeVisible();
     expect(screen.getByText("тент")).toBeVisible();
@@ -207,7 +231,7 @@ describe("CargoGroup", () => {
 
   it("новая метка добавляется к уже выбранным", async () => {
     const user = userEvent.setup();
-    const { handlers } = renderGroup({ bodyType: ["изотерм"] });
+    const { handlers } = renderGroupForView({ bodyType: ["изотерм"] });
 
     await user.type(document.getElementById("ship-body-type") as HTMLInputElement, "борт{Enter}");
 
@@ -216,24 +240,43 @@ describe("CargoGroup", () => {
   });
 
   it("собственного состояния нет: смена props сразу меняет поля", () => {
-    const { rerender, handlers } = renderGroup({ cargoType: "Паллеты", transportType: "tent" });
+    const { rerender, handlers } = renderGroupForView({
+      cargoType: "Паллеты",
+      transportType: "tent",
+    });
     expect(document.getElementById("ship-cargo-type")).toHaveValue("Паллеты");
 
-    rerender(<CargoGroup {...EMPTY} {...handlers} cargoType="Химгрузы" transportType="ref" />);
+    rerender(
+      <CargoGroup
+        {...EMPTY}
+        {...handlers}
+        cargoType="Химгрузы"
+        transportType="ref"
+        newView={newView}
+      />,
+    );
 
     expect(document.getElementById("ship-cargo-type")).toHaveValue("Химгрузы");
     expect(document.getElementById("ship-transport")).toHaveValue("ref");
   });
 
   it("пустое поле без подсветки, заполненное — с подсветкой и местом под стрелку", () => {
-    const { rerender, handlers } = renderGroup({ cargoType: "", transportType: "" });
+    const { rerender, handlers } = renderGroupForView({ cargoType: "", transportType: "" });
     const emptyInput = document.getElementById("ship-cargo-type") as HTMLInputElement;
     const emptySelect = document.getElementById("ship-transport") as HTMLSelectElement;
     expect(emptyInput.className).toContain("bg-transparent");
     expect(emptySelect.className).toContain("bg-transparent");
     expect(emptySelect.className).toContain("pr-6");
 
-    rerender(<CargoGroup {...EMPTY} {...handlers} cargoType="Паллеты" transportType="tent" />);
+    rerender(
+      <CargoGroup
+        {...EMPTY}
+        {...handlers}
+        cargoType="Паллеты"
+        transportType="tent"
+        newView={newView}
+      />,
+    );
 
     expect(emptyInput.className).toContain("bg-odoo-primary-soft/50");
     expect(emptySelect.className).toContain("bg-odoo-primary-soft/50");

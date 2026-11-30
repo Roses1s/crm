@@ -179,7 +179,12 @@ function slowResponses(ms = 300) {
   });
 }
 
-describe("Быстрое создание заявки", () => {
+const VIEW_VARIANTS = [
+  { name: "legacy", newView: false },
+  { name: "new", newView: true },
+] as const;
+
+describe("Визуальный вариант быстрого создания заявки", () => {
   it("сохраняет legacy-вариант по умолчанию", () => {
     const { container } = renderDialog();
 
@@ -205,13 +210,15 @@ describe("Быстрое создание заявки", () => {
       "primary",
     );
   });
+});
 
+describe.each(VIEW_VARIANTS)("Быстрое создание заявки ($name)", ({ newView }) => {
   it("пустая форма не уходит на сервер: отправку останавливают обязательные поля", async () => {
     setAccessToken("токен");
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    const { router } = renderDialog();
+    const { router } = renderDialog({ newView });
 
     expect(screen.getByRole("dialog", { name: "Новая заявка" })).toBeVisible();
     await user.click(submitButton());
@@ -233,7 +240,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user, "loading-cities");
     await user.click(submitButton());
 
@@ -246,7 +253,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user, "unloading-cities");
     await user.click(submitButton());
 
@@ -259,7 +266,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user, "loading-date");
     await user.click(submitButton());
 
@@ -274,7 +281,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user, "unloading-date");
     await user.click(submitButton());
 
@@ -289,7 +296,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await user.type(screen.getByLabelText("Города погрузки"), "Москва{Enter}");
     await user.type(screen.getByLabelText("Города выгрузки"), "Казань{Enter}");
     fireEvent.change(screen.getByLabelText("Дата выгрузки"), { target: { value: "2026-10-07" } });
@@ -316,7 +323,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user, "carrier");
     await user.type(screen.getByLabelText("Перевозчик"), "   ");
     await user.click(submitButton());
@@ -330,7 +337,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog({ leadId: 55 });
+    renderDialog({ leadId: 55, newView });
 
     await user.type(screen.getByLabelText("Города погрузки"), "Москва{Enter}");
     await user.type(screen.getByLabelText("Города погрузки"), "Тверь{Enter}");
@@ -361,7 +368,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user);
     await user.click(submitButton());
 
@@ -374,7 +381,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user);
     await user.type(screen.getByLabelText("Города погрузки"), "Тверь{Enter}");
     await user.click(screen.getByRole("button", { name: "Убрать Тверь" }));
@@ -389,7 +396,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    const { router } = renderDialog();
+    const { router } = renderDialog({ newView });
     await fillForm(user);
     await user.click(submitButton());
 
@@ -410,7 +417,7 @@ describe("Быстрое создание заявки", () => {
     ]);
 
     const user = userEvent.setup();
-    const { router } = renderDialog();
+    const { router } = renderDialog({ newView });
     await fillForm(user);
     await user.click(submitButton());
 
@@ -425,7 +432,7 @@ describe("Быстрое создание заявки", () => {
     server = startFakeApi([{ method: "POST", path: "/shipments", response: CREATED }]);
 
     const user = userEvent.setup();
-    const { router } = renderDialog();
+    const { router } = renderDialog({ newView });
 
     // Первая попытка без городов: браузер пропускает такую отправку (города
     // не помечены `required`), и срабатывает проверка компонента.
@@ -455,7 +462,7 @@ describe("Быстрое создание заявки", () => {
     slowResponses();
 
     const user = userEvent.setup();
-    renderDialog();
+    renderDialog({ newView });
     await fillForm(user);
     await user.click(submitButton());
 
@@ -476,7 +483,7 @@ describe("Быстрое создание заявки", () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
 
     const user = userEvent.setup();
-    const { router } = renderDialog();
+    const { router } = renderDialog({ newView });
     await fillForm(user);
     await user.click(submitButton());
 
@@ -488,7 +495,7 @@ describe("Быстрое создание заявки", () => {
   it("«Отмена» закрывает окно", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-    renderDialog({ onClose });
+    renderDialog({ onClose, newView });
 
     await user.click(screen.getByRole("button", { name: "Отмена" }));
 

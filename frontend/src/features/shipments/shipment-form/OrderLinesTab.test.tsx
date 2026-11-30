@@ -13,6 +13,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { OrderLinesTab } from "@/features/shipments/shipment-form/OrderLinesTab";
 
+const VIEW_VARIANTS = [
+  { name: "legacy", newView: false },
+  { name: "new", newView: true },
+] as const;
+
 type Props = {
   customerPrice?: string;
   customerTax?: string;
@@ -141,19 +146,23 @@ describe("расчёт налога и маржи", () => {
     expect(tab.margin()).toBe("20 000,00");
   });
 
-  it("копейки округляются до двух знаков после запятой", () => {
-    // 122,55 / 1,22 = 100,450819…; 77,77 / 1,22 = 63,745901…; разница × 0,75 = 27,5286…
-    const tab = renderTab({
-      customerPrice: "122.55",
-      customerTax: "vat_22",
-      carrierPrice: "77.77",
-      carrierTax: "vat_22",
-    });
+  it.each(VIEW_VARIANTS)(
+    "$name: копейки округляются до двух знаков после запятой",
+    ({ newView }) => {
+      // 122,55 / 1,22 = 100,450819…; 77,77 / 1,22 = 63,745901…; разница × 0,75 = 27,5286…
+      const tab = renderTab({
+        customerPrice: "122.55",
+        customerTax: "vat_22",
+        carrierPrice: "77.77",
+        carrierTax: "vat_22",
+        newView,
+      });
 
-    expect(tab.customerNet()).toBe("100,45");
-    expect(tab.carrierNet()).toBe("63,75");
-    expect(tab.margin()).toBe("27,53");
-  });
+      expect(tab.customerNet()).toBe("100,45");
+      expect(tab.carrierNet()).toBe("63,75");
+      expect(tab.margin()).toBe("27,53");
+    },
+  );
 
   it("когда перевозчик дороже, маржа показывается со знаком минус", () => {
     const tab = renderTab({
@@ -210,19 +219,23 @@ describe("пустые, нулевые и неизвестные значени�
     expect(tab.margin()).toBe("0,00");
   });
 
-  it("пока ставка вычета не пришла с сервера (null), маржа — прочерк, суммы считаются", () => {
-    const tab = renderTab({
-      customerPrice: "122000",
-      customerTax: "vat_22",
-      carrierPrice: "80000",
-      carrierTax: "no_vat",
-      deductionRate: null,
-    });
+  it.each(VIEW_VARIANTS)(
+    "$name: пока ставка вычета не пришла с сервера (null), маржа — прочерк, суммы считаются",
+    ({ newView }) => {
+      const tab = renderTab({
+        customerPrice: "122000",
+        customerTax: "vat_22",
+        carrierPrice: "80000",
+        carrierTax: "no_vat",
+        deductionRate: null,
+        newView,
+      });
 
-    expect(tab.customerNet()).toBe("100 000,00");
-    expect(tab.carrierNet()).toBe("80 000,00");
-    expect(tab.margin()).toBe("—");
-  });
+      expect(tab.customerNet()).toBe("100 000,00");
+      expect(tab.carrierNet()).toBe("80 000,00");
+      expect(tab.margin()).toBe("—");
+    },
+  );
 
   it("нечисловой текст в цене считается незаполненным полем", () => {
     const tab = renderTab({ customerPrice: "abc", carrierPrice: "10" });
@@ -255,6 +268,24 @@ describe("данные приходят только через props", () => {
     expect(tab.onCarrierTaxChange).toHaveBeenCalledWith("no_vat");
     expect(tab.onCustomerTaxChange).not.toHaveBeenCalled();
   });
+
+  it.each(VIEW_VARIANTS)(
+    "$name: оба налоговых селектора остаются независимыми",
+    async ({ newView }) => {
+      const user = userEvent.setup();
+      const tab = renderTab({ newView });
+      const selects = screen.getAllByRole("combobox");
+
+      expect(selects).toHaveLength(2);
+      await user.selectOptions(selects[0], "no_vat");
+      await user.selectOptions(selects[1], "vat_0");
+
+      expect(tab.onCustomerTaxChange).toHaveBeenCalledWith("no_vat");
+      expect(tab.onCarrierTaxChange).toHaveBeenCalledWith("vat_0");
+      expect(tab.onCustomerTaxChange).toHaveBeenCalledTimes(1);
+      expect(tab.onCarrierTaxChange).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("собственного состояния нет: новые props сразу меняют показанные суммы", () => {
     const tab = renderTab({ customerPrice: "122", customerTax: "vat_22" });

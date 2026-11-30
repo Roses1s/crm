@@ -19,6 +19,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { LoadingGroup } from "@/features/shipments/shipment-form/LoadingGroup";
 
+const VIEW_VARIANTS = [
+  { name: "legacy", newView: false },
+  { name: "new", newView: true },
+] as const;
+
 type Values = {
   loadingCities: string[];
   addressLoading: string;
@@ -37,7 +42,7 @@ const EMPTY: Values = {
   loadingTimeFrom: "",
 };
 
-function renderGroup(values: Partial<Values> = {}) {
+function renderGroup(values: Partial<Values> = {}, newView = false) {
   const handlers = {
     onLoadingCitiesChange: vi.fn(),
     onAddressLoadingChange: vi.fn(),
@@ -46,7 +51,7 @@ function renderGroup(values: Partial<Values> = {}) {
     onLoadingDateToChange: vi.fn(),
     onLoadingTimeFromChange: vi.fn(),
   };
-  const view = render(<LoadingGroup {...EMPTY} {...values} {...handlers} />);
+  const view = render(<LoadingGroup {...EMPTY} {...values} {...handlers} newView={newView} />);
   return { ...view, handlers };
 }
 
@@ -108,10 +113,26 @@ const FIELDS: {
   },
 ];
 
-describe("LoadingGroup", () => {
+describe.each(VIEW_VARIANTS)("LoadingGroup ($name)", ({ newView }) => {
+  const renderGroupForView = (values: Partial<Values> = {}) => renderGroup(values, newView);
+
+  it("рендерит соответствующий вариант блока и токен-поля", () => {
+    const { container } = renderGroupForView();
+    const block = container.querySelector(".crm-shipment-group--loading");
+    const token = container.querySelector(".crm-token-field--new");
+
+    if (newView) {
+      expect(block).toBeInTheDocument();
+      expect(token).toBeInTheDocument();
+    } else {
+      expect(block).not.toBeInTheDocument();
+      expect(token).not.toBeInTheDocument();
+    }
+    expect(screen.getByText(newView ? "Погрузка" : "Информация о погрузке")).toBeVisible();
+  });
   it("каждое поле отдаёт значение только своему обработчику", async () => {
     const user = userEvent.setup();
-    const { handlers } = renderGroup();
+    const { handlers } = renderGroupForView();
 
     for (const field of FIELDS) {
       for (const handler of Object.values(handlers)) handler.mockClear();
@@ -140,7 +161,7 @@ describe("LoadingGroup", () => {
   });
 
   it("подписи, id и порядок полей сохранены", () => {
-    const { container } = renderGroup();
+    const { container } = renderGroupForView();
 
     const labels = FIELDS.map((field) => {
       const label = document.querySelector(`label[for="${field.id}"]`);
@@ -155,7 +176,7 @@ describe("LoadingGroup", () => {
   });
 
   it("подсказки и типы полей сохранены", () => {
-    renderGroup();
+    renderGroupForView();
 
     const placeholder = (id: string) =>
       (document.getElementById(id) as HTMLInputElement).getAttribute("placeholder");
@@ -170,7 +191,7 @@ describe("LoadingGroup", () => {
 
   it("метки показываются чипами и убираются", async () => {
     const user = userEvent.setup();
-    const { handlers } = renderGroup({ loadingCities: ["Москва", "Тверь"] });
+    const { handlers } = renderGroupForView({ loadingCities: ["Москва", "Тверь"] });
 
     expect(screen.getByText("Москва")).toBeVisible();
     expect(screen.getByText("Тверь")).toBeVisible();
@@ -182,7 +203,7 @@ describe("LoadingGroup", () => {
 
   it("новая метка добавляется к уже выбранным", async () => {
     const user = userEvent.setup();
-    const { handlers } = renderGroup({ loadingCities: ["Москва"] });
+    const { handlers } = renderGroupForView({ loadingCities: ["Москва"] });
 
     await user.type(
       document.getElementById("ship-load-cities") as HTMLInputElement,
@@ -193,20 +214,20 @@ describe("LoadingGroup", () => {
   });
 
   it("собственного состояния нет: смена props сразу меняет поля", () => {
-    const { rerender, handlers } = renderGroup({ addressLoading: "Склад №7" });
+    const { rerender, handlers } = renderGroupForView({ addressLoading: "Склад №7" });
     expect(document.getElementById("ship-addr-load")).toHaveValue("Склад №7");
 
-    rerender(<LoadingGroup {...EMPTY} {...handlers} addressLoading="Склад №9" />);
+    rerender(<LoadingGroup {...EMPTY} {...handlers} addressLoading="Склад №9" newView={newView} />);
 
     expect(document.getElementById("ship-addr-load")).toHaveValue("Склад №9");
   });
 
   it("пустое поле без подсветки, заполненное — с подсветкой", () => {
-    const { rerender, handlers } = renderGroup({ addressLoading: "" });
+    const { rerender, handlers } = renderGroupForView({ addressLoading: "" });
     const emptyField = document.getElementById("ship-addr-load") as HTMLInputElement;
     expect(emptyField.className).toContain("bg-transparent");
 
-    rerender(<LoadingGroup {...EMPTY} {...handlers} addressLoading="Склад №7" />);
+    rerender(<LoadingGroup {...EMPTY} {...handlers} addressLoading="Склад №7" newView={newView} />);
 
     expect(emptyField.className).toContain("bg-odoo-primary-soft/50");
   });
