@@ -278,13 +278,17 @@ test("постороннее окно администрирования сох�
     dialog.evaluate((panel) => {
       const panelStyle = getComputedStyle(panel);
       const backdropStyle = getComputedStyle(panel.parentElement!);
-      const headingStyle = getComputedStyle(panel.querySelector("h3")!);
-      const inputStyle = getComputedStyle(panel.querySelector("input")!);
       return {
         panel: {
           borderColor: panelStyle.borderTopColor,
           borderWidth: panelStyle.borderTopWidth,
-          borderRadius: panelStyle.borderTopLeftRadius,
+          borderStyle: panelStyle.borderTopStyle,
+          borderRadius: {
+            topLeft: panelStyle.borderTopLeftRadius,
+            topRight: panelStyle.borderTopRightRadius,
+            bottomLeft: panelStyle.borderBottomLeftRadius,
+            bottomRight: panelStyle.borderBottomRightRadius,
+          },
           background: panelStyle.backgroundColor,
           shadow: panelStyle.boxShadow,
           maxWidth: panelStyle.maxWidth,
@@ -296,25 +300,77 @@ test("постороннее окно администрирования сох�
           filter: backdropStyle.backdropFilter,
           alignment: backdropStyle.alignItems,
         },
-        heading: {
-          color: headingStyle.color,
-          size: headingStyle.fontSize,
-          weight: headingStyle.fontWeight,
-          letterSpacing: headingStyle.letterSpacing,
-        },
-        input: {
-          borderColor: inputStyle.borderColor,
-          borderRadius: inputStyle.borderTopLeftRadius,
-          background: inputStyle.backgroundColor,
-        },
       };
     });
 
+  const expectedNewViewStyles = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.position = "fixed";
+    probe.style.visibility = "hidden";
+    document.body.append(probe);
+
+    probe.style.border = "1px solid var(--nv-line)";
+    const line = getComputedStyle(probe).borderTopColor;
+    probe.style.backgroundColor = "var(--nv-surface)";
+    const surface = getComputedStyle(probe).backgroundColor;
+    probe.style.boxShadow = "var(--nv-shadow-lg)";
+    const shadow = getComputedStyle(probe).boxShadow;
+    probe.style.background = "color-mix(in srgb, var(--nv-ink) 42%, transparent)";
+    const backdrop = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+
+    return { line, surface, shadow, backdrop };
+  });
+
+  await page.setViewportSize({ width: 1280, height: 720 });
   const newViewAppearance = await modalAppearance();
+  expect(newViewAppearance).toMatchObject({
+    panel: {
+      borderColor: expectedNewViewStyles.line,
+      borderWidth: "1px",
+      borderStyle: "solid",
+      borderRadius: {
+        topLeft: "18px",
+        topRight: "18px",
+        bottomLeft: "18px",
+        bottomRight: "18px",
+      },
+      background: expectedNewViewStyles.surface,
+      shadow: expectedNewViewStyles.shadow,
+      maxWidth: "480px",
+      padding: "16px",
+    },
+    backdrop: {
+      padding: "24px",
+      background: expectedNewViewStyles.backdrop,
+      filter: "blur(4px)",
+      alignment: "center",
+    },
+  });
+
   await page.locator("html").evaluate((root) => root.setAttribute("data-ui", "old"));
   const previousAppearance = await modalAppearance();
   await page.locator("html").evaluate((root) => root.setAttribute("data-ui", "new"));
-  expect(newViewAppearance).toEqual(previousAppearance);
+  expect(newViewAppearance.panel).not.toEqual(previousAppearance.panel);
+  expect(newViewAppearance.backdrop).not.toEqual(previousAppearance.backdrop);
+
+  await page.setViewportSize({ width: 390, height: 680 });
+  const mobileAppearance = await modalAppearance();
+  expect(mobileAppearance.panel).toMatchObject({
+    maxWidth: "100%",
+    borderRadius: {
+      topLeft: "18px",
+      topRight: "18px",
+      bottomLeft: "0px",
+      bottomRight: "0px",
+    },
+  });
+  expect(mobileAppearance.backdrop).toMatchObject({
+    padding: "10px",
+    background: expectedNewViewStyles.backdrop,
+    filter: "blur(4px)",
+    alignment: "flex-end",
+  });
 });
 
 test("карточка лида сохраняет геометрию, прокрутку и доступность в контрольных viewport", async ({
