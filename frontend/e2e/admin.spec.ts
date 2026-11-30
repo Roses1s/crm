@@ -53,6 +53,24 @@ const VIEWPORTS = [
   { width: 390, height: 680 },
 ] as const;
 
+// Accepted legacy theme reference from base #c5cd2d1a320b65d5c90afd7cf117c2f8cd4cbc30.
+const ACCEPTED_LEGACY_BASE = {
+  light: {
+    background: "rgb(247, 246, 248)",
+    text: "rgb(41, 37, 42)",
+    surface: "rgb(255, 255, 255)",
+    border: "rgb(236, 233, 237)",
+    muted: "rgb(124, 116, 125)",
+  },
+  dark: {
+    background: "rgb(27, 29, 38)",
+    text: "rgb(228, 228, 230)",
+    surface: "rgb(38, 42, 54)",
+    border: "rgb(52, 55, 68)",
+    muted: "rgb(154, 154, 160)",
+  },
+} as const;
+
 const ADMIN: UserFixture = {
   id: 1,
   email: EMAIL,
@@ -358,6 +376,37 @@ async function setTheme(page: Page, theme: Theme) {
   await expect(menu).not.toBeVisible();
 }
 
+async function setUiView(page: Page, view: UiView) {
+  const profileButton = page.getByRole("button", { name: "Меню профиля" });
+  await profileButton.click();
+  const menu = page.getByRole("menu");
+  const viewSwitch = menu.getByRole("switch", { name: "Новый вид" });
+  const expected = view === "new" ? "true" : "false";
+  if ((await viewSwitch.getAttribute("aria-checked")) !== expected) await viewSwitch.click();
+  await expect(viewSwitch).toHaveAttribute("aria-checked", expected);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+  await expect(page.locator(".crm-app-shell")).toHaveAttribute(
+    "data-shell-mode",
+    view === "new" ? "new" : "legacy",
+  );
+  if (await menu.isVisible()) {
+    await page.getByRole("button", { name: "Меню профиля" }).click();
+    await expect(menu).not.toBeVisible();
+  }
+}
+
+/** Ждёт фактического окончания CSS-переходов после смены темы, а не произвольную паузу. */
+async function waitForCssTransitions(page: Page) {
+  await page.evaluate(async () => {
+    const transitions = document
+      .getAnimations()
+      .filter(
+        (animation) => "transitionProperty" in animation && animation.playState !== "finished",
+      );
+    await Promise.all(transitions.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 async function expectNoPageOverflow(page: Page, width: number) {
   const sizes = await page.evaluate(() => ({
     document: document.documentElement.scrollWidth,
@@ -439,6 +488,69 @@ async function expectAdminColors(
   expect(measured.bodyFont).toContain("Inter Variable");
 }
 
+async function expectLegacyAcceptedBase(
+  page: Page,
+  section: "users" | "accountants" | "security",
+  theme: Theme,
+  width: number,
+) {
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
+  await expect(page.locator(".nv-shell-sidebar")).toHaveCount(0);
+
+  const measured = await page.evaluate((activeSection) => {
+    const selectors = {
+      users: {
+        heading: ".nv-admin-panel__heading h2",
+        tableHeader: ".nv-admin-table--users thead",
+      },
+      accountants: {
+        heading: ".nv-admin-panel__heading h2",
+        tableHeader: ".nv-admin-table--accountants thead",
+      },
+      security: {
+        heading: ".nv-admin-security__heading h2",
+        tableHeader: ".nv-admin-table--attempts thead",
+      },
+    } as const;
+    const aside = document.querySelector<HTMLElement>(".nv-admin-page__aside");
+    const shell = document.querySelector<HTMLElement>(".crm-app-shell");
+    const heading = document.querySelector<HTMLElement>(selectors[activeSection].heading);
+    const tableHeader = document.querySelector<HTMLElement>(selectors[activeSection].tableHeader);
+    if (!aside || !shell || !heading || !tableHeader) {
+      throw new Error("Не удалось измерить legacy-базу административного раздела");
+    }
+    const asideStyle = getComputedStyle(aside);
+    const headingStyle = getComputedStyle(heading);
+    return {
+      bodyBackground: getComputedStyle(document.body).backgroundColor,
+      bodyColor: getComputedStyle(document.body).color,
+      bodyFont: getComputedStyle(document.body).fontFamily,
+      shellBackground: getComputedStyle(shell).backgroundColor,
+      asideBackground: asideStyle.backgroundColor,
+      asideBorder: asideStyle.borderRightColor,
+      asideWidth: aside.getBoundingClientRect().width,
+      tableHeaderBackground: getComputedStyle(tableHeader).backgroundColor,
+      tableHeaderColor: getComputedStyle(tableHeader).color,
+      headingColor: headingStyle.color,
+      headingSize: headingStyle.fontSize,
+    };
+  }, section);
+  const base = ACCEPTED_LEGACY_BASE[theme];
+
+  expect(measured.bodyBackground, `legacy body background at ${width}px`).toBe(base.background);
+  expect(measured.bodyColor).toBe(base.text);
+  expect(measured.bodyFont).toContain("Arial");
+  expect(measured.shellBackground).toBe(base.background);
+  expect(measured.asideBackground).toBe(base.surface);
+  expect(measured.asideBorder).toBe(base.border);
+  expect(measured.asideWidth).toBe(192);
+  expect(measured.tableHeaderBackground).toBe(base.background);
+  expect(measured.tableHeaderColor).toBe(base.muted);
+  expect(measured.headingColor).toBe(base.text);
+  expect(measured.headingSize).toBe("18px");
+}
+
 async function expectDialogAccessible(
   page: Page,
   trigger: Locator,
@@ -513,29 +625,85 @@ async function expectKeyboardScrollable(page: Page, region: Locator) {
   });
 }
 
+async function expectHorizontallyKeyboardScrollable(page: Page, region: Locator) {
+  const dimensions = await region.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+    overflowX: getComputedStyle(element).overflowX,
+  }));
+  expect(dimensions.scrollWidth).toBeGreaterThan(dimensions.clientWidth);
+  expect(["auto", "scroll"]).toContain(dimensions.overflowX);
+  await region.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  await region.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeLessThanOrEqual(1);
+}
+
+async function expectActiveAdminLink(page: Page, label: string) {
+  await expect(page.getByRole("link", { name: label, exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+}
+
 async function visitAdminSection(page: Page, label: string, heading: string) {
   const link = page.getByRole("link", { name: label, exact: true });
   if ((await link.getAttribute("aria-current")) !== "page") await link.click();
   await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  await expectActiveAdminLink(page, label);
 }
 
 for (const view of UI_VIEWS) {
   test(`админские маршруты и действия безопасны в виде «${view}»`, async ({ page }) => {
     const api = await openAdminPage(page, view);
     await expect(page.locator("html")).toHaveAttribute("data-ui", view);
-    await expect(page.getByRole("link", { name: "Пользователи", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expectActiveAdminLink(page, "Пользователи");
 
+    const directRoutes = [
+      { path: "/admin/users", label: "Пользователи", heading: "Пользователи" },
+      { path: "/admin/accountants", label: "Бухгалтеры", heading: "Бухгалтеры" },
+      { path: "/admin/security", label: "Безопасность", heading: "Бэкапы" },
+    ] as const;
+    for (const route of directRoutes) {
+      await page.goto(route.path);
+      await expect(page.getByRole("heading", { name: route.heading, exact: true })).toBeVisible();
+      await expectActiveAdminLink(page, route.label);
+      await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+
+      await page.reload();
+      await expect(page.getByRole("heading", { name: route.heading, exact: true })).toBeVisible();
+      await expectActiveAdminLink(page, route.label);
+      await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+    }
+
+    // Перезапускаем историю от пользователей, затем сверяем и Back, и Forward.
+    await page.goto("/admin/users");
+    await expect(page.getByRole("heading", { name: "Пользователи", exact: true })).toBeVisible();
+    await expectActiveAdminLink(page, "Пользователи");
     await visitAdminSection(page, "Бухгалтеры", "Бухгалтеры");
     await expect(page).toHaveURL(/\/admin\/accountants$/);
     await visitAdminSection(page, "Безопасность", "Бэкапы");
     await expect(page).toHaveURL(/\/admin\/security$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/admin\/accountants$/);
+    await expectActiveAdminLink(page, "Бухгалтеры");
     await page.goBack();
     await expect(page).toHaveURL(/\/admin\/users$/);
+    await expectActiveAdminLink(page, "Пользователи");
+    await page.goForward();
+    await expect(page).toHaveURL(/\/admin\/accountants$/);
+    await expectActiveAdminLink(page, "Бухгалтеры");
+    await page.goForward();
+    await expect(page).toHaveURL(/\/admin\/security$/);
+    await expectActiveAdminLink(page, "Безопасность");
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/admin\/users$/);
+    await expectActiveAdminLink(page, "Пользователи");
 
     const managerRow = page.getByRole("row", { name: /manager@example\.test/ });
     await managerRow.getByRole("button", { name: "Изменить" }).click();
@@ -633,6 +801,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await setTheme(page, theme);
+      await waitForCssTransitions(page);
       await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
 
       await visitAdminSection(page, "Пользователи", "Пользователи");
@@ -642,6 +811,12 @@ for (const theme of ["light", "dark"] as const) {
 
       if (viewport.width === 1280 && viewport.height === 720) {
         await expectKeyboardScrollable(page, page.locator('[data-admin-table="users"]'));
+      }
+      if (viewport.width === 390 && viewport.height === 720) {
+        await expectHorizontallyKeyboardScrollable(
+          page,
+          page.locator('[data-admin-table="users"]'),
+        );
       }
 
       const createUser = page.getByRole("button", { name: "Создать", exact: true });
@@ -665,6 +840,12 @@ for (const theme of ["light", "dark"] as const) {
 
       if (viewport.width === 1280 && viewport.height === 720) {
         await expectKeyboardScrollable(page, page.locator('[data-admin-table="accountants"]'));
+      }
+      if (viewport.width === 390 && viewport.height === 720) {
+        await expectHorizontallyKeyboardScrollable(
+          page,
+          page.locator('[data-admin-table="accountants"]'),
+        );
       }
 
       const addAccountant = page.getByRole("button", { name: "Добавить бухгалтера" });
@@ -701,6 +882,12 @@ for (const theme of ["light", "dark"] as const) {
       if (viewport.width === 1280 && viewport.height === 720) {
         await expectKeyboardScrollable(page, page.locator('[data-admin-table="attempts"]'));
       }
+      if (viewport.width === 390 && viewport.height === 720) {
+        await expectHorizontallyKeyboardScrollable(
+          page,
+          page.locator('[data-admin-table="attempts"]'),
+        );
+      }
 
       const deleteBackup = page.getByRole("button", { name: `Удалить ${BACKUP_NAME}` });
       const backupDialog = page.getByRole("dialog", { name: "Удаление резервной копии" });
@@ -714,16 +901,51 @@ for (const theme of ["light", "dark"] as const) {
       );
       await expectNoPageOverflow(page, viewport.width);
     }
+
+    // В каждом размере и теме legacy остаётся точным контролем принятой базы #7.
+    await setUiView(page, "old");
+    await waitForCssTransitions(page);
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+
+      await visitAdminSection(page, "Пользователи", "Пользователи");
+      await expectLegacyAcceptedBase(page, "users", theme, viewport.width);
+      await expect(page.getByText(createLongFixtureText("very.long.address", 5))).toBeVisible();
+
+      await visitAdminSection(page, "Бухгалтеры", "Бухгалтеры");
+      await expectLegacyAcceptedBase(page, "accountants", theme, viewport.width);
+      await expect(
+        page.getByText(createLongFixtureText("ОченьдлинноеФИОБухгалтера", 8)),
+      ).toBeVisible();
+
+      await visitAdminSection(page, "Безопасность", "Бэкапы");
+      await expectLegacyAcceptedBase(page, "security", theme, viewport.width);
+      await expect(
+        page.getByText(createLongFixtureText("unknown-user-long-name", 5)),
+      ).toBeVisible();
+    }
+    await setUiView(page, "new");
+    await waitForCssTransitions(page);
   });
 }
 
-test("менеджер не делает запросов к административным данным даже при прямой ссылке", async ({
-  page,
-}) => {
-  const api = await openAdminPage(page, "new", "manager");
-  await page.goto("/admin/users");
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
-  expect(api.calls).toEqual([]);
-});
+for (const view of UI_VIEWS) {
+  test(`менеджер не загружает административные данные по прямым ссылкам в виде «${view}»`, async ({
+    page,
+  }) => {
+    const api = await openAdminPage(page, view, "manager");
+    for (const route of ["/admin/users", "/admin/accountants", "/admin/security"]) {
+      await page.goto(route);
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+
+      await page.reload();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+      expect(api.calls).toEqual([]);
+    }
+  });
+}

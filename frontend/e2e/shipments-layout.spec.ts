@@ -73,6 +73,18 @@ async function setTheme(page: Page, theme: Theme) {
   if (await menu.isVisible()) await profileButton.click();
 }
 
+/** Дожидаемся завершения CSS transitions, не заменяя точные цветовые проверки паузой. */
+async function waitForCssTransitions(page: Page) {
+  await page.evaluate(async () => {
+    const transitions = document
+      .getAnimations()
+      .filter(
+        (animation) => "transitionProperty" in animation && animation.playState !== "finished",
+      );
+    await Promise.all(transitions.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 async function newViewTokens(page: Page) {
   return page.evaluate(() => {
     const probe = document.createElement("div");
@@ -466,6 +478,7 @@ test("карточка заявки: лента, прокрутка, диало�
   const themeSurfaces: Record<Theme, string> = { light: "", dark: "" };
   for (const theme of ["light", "dark"] as const) {
     await setTheme(page, theme);
+    await waitForCssTransitions(page);
     const tokens = await newViewTokens(page);
 
     for (const width of REFERENCE_WIDTHS) {
@@ -567,6 +580,14 @@ test("карточка заявки: лента, прокрутка, диало�
           const expectedFeedHeight = width <= 680 ? height * 0.72 : 560;
           expect(geometry.feed.height).toBeCloseTo(expectedFeedHeight, 0);
         }
+
+        // The theme token can still be interpolating after the switch; wait for the browser's
+        // CSS transitions and then require the exact token, without a color tolerance.
+        await waitForCssTransitions(page);
+        const carrierCard = page.locator(".crm-shipment-group--carrier");
+        await expect
+          .poll(() => carrierCard.evaluate((element) => getComputedStyle(element).borderTopColor))
+          .toBe(tokens.line);
 
         const actualStyles = await page.evaluate(() => {
           const main = document.querySelector<HTMLElement>(".crm-shipment-form-main--new")!;
