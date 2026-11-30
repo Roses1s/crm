@@ -7,7 +7,8 @@
  * тот же порядок колонок (№, Дата создания, Маршрут, Перевозчик, Статус),
  * те же подписи, классы ячеек, формат даты (`formatShipmentDate`),
  * прочерк вместо пустого перевозчика, подсказка маршрута и ссылка на
- * заявку `/shipments/{id}`.
+ * заявку `/shipments/{id}`. На узком экране таблица прокручивается по
+ * горизонтали внутри доступного региона, не расширяя документ.
  *
  * Заголовок вкладки и счётчик «Заявки (N)» остались в странице: их
  * рисует общий `Notebook` из массива вкладок, а не содержимое вкладки.
@@ -26,8 +27,14 @@ type ShipmentsTabProps = {
 };
 
 export function ShipmentsTab({ shipments, onAddShipment }: ShipmentsTabProps) {
+  /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The labelled scroll region is keyboard-navigable. */
   return (
-    <div className="-mx-4 lg:-mx-6">
+    <div
+      className="-mx-4 overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-odoo-focus lg:-mx-6"
+      role="region"
+      aria-label="Таблица заявок по лиду"
+      tabIndex={0}
+    >
       <table className="w-full border-collapse text-[13px] [font-variant-numeric:tabular-nums]">
         <thead>
           <tr>

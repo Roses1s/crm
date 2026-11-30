@@ -159,6 +159,15 @@ describe("ShipmentsTab", () => {
     expect(onAddShipment).not.toHaveBeenCalled();
   });
 
+  it("таблица прокручивается внутри доступного региона", () => {
+    renderTab();
+
+    const region = screen.getByRole("region", { name: "Таблица заявок по лиду" });
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(region).toHaveClass("overflow-x-auto");
+    expect(within(region).getByRole("table")).toBeVisible();
+  });
+
   it("порядок колонок и подписи прежние", () => {
     renderTab();
 
