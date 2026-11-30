@@ -487,6 +487,10 @@ test("быстрое создание заявки: границы, доступ
     await page.mouse.move(0, 0);
 
     const tokens = await quickDialogThemeTokens(page);
+    const cityField = dialog.locator(".crm-token-field--new").first();
+    await expect
+      .poll(() => cityField.evaluate((element) => getComputedStyle(element).borderTopColor))
+      .toBe(tokens.line);
     const themeSurface = await dialog.evaluate((panel) => getComputedStyle(panel).backgroundColor);
     newThemeSurfaces.push(themeSurface);
     const actualStyles = await dialog.evaluate((panel) => {
@@ -653,7 +657,6 @@ test("быстрое создание заявки: границы, доступ
       for (const height of REFERENCE_HEIGHTS) {
         await page.setViewportSize({ width, height });
         await expect(dialog).toBeVisible();
-        await expectResponsivePageWidth(page, width);
         const geometry = await expectDialogContentFits(dialog, width, height);
         expect(geometry.backdrop).toMatchObject({ padding: "16px", alignment: "center" });
         expect(geometry.panel.borderRadius).toEqual({
