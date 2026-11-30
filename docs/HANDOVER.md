@@ -32,14 +32,16 @@ branches, 79.91% functions, 85.51% lines), production build и
 `git diff --check` прошли. Сборка сохраняет предупреждения Rollup о Zod и
 чанке 524.88 kB.
 
-До завершения осталось запустить и получить зелёный GitHub Actions на конечном
-SHA: браузерный Playwright, PostgreSQL/Valkey, Docker и nginx jobs здесь не
-выполнить локально (Chromium, Docker и сервисы отсутствуют). Reload-сценарий
-прошёл discovery и строгую TypeScript-проверку, но браузерно пока не запускался.
-Ручной визуальный просмотр не проводился. После публикации ветки проверить все
-jobs, исправить возможные ошибки и убедиться, что итоговый SHA зелёный; затем
-зафиксировать результат в STATUS. Известная оговорка `npm audit` — только 7
-moderate advisories, high нет.
+GitHub Actions [46449736411](https://github.com/Roses1s/crm/actions/runs/46449736411)
+на кодовом SHA `be471fa4ccac7e7ca36076d475147aeafc806b06` прошёл **6/6 jobs**:
+frontend, backend, PostgreSQL/Valkey, Docker, nginx и Playwright. Browser job
+успешно выполнил E2E на Chromium и отдельной тестовой базе; discovery на этой
+версии показывает 33 сценария, включая reload. Новая reload-спека теперь
+проверена в браузере CI, не только компилятором. Последние правки HANDOVER и
+STATUS — только документация; push документационного SHA также запускает полный
+workflow. Локально Chromium и Docker отсутствуют, ручной визуальный
+просмотр не проводился. Известная оговорка `npm audit` — только 7 moderate
+advisories, high нет.
 
 
 ## Финальная точечная правка задания № 6: видимость toast автосохранения
