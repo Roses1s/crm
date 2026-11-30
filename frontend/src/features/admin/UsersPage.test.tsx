@@ -174,12 +174,184 @@ for (const view of UI_VIEWS) {
       expect(await screen.findByRole("button", { name: "Создать" })).toBeVisible();
     });
 
-    it("редактирует данные без отправки пустого пароля и полей статуса", async () => {
+    it("запрещает отправку email в поле имени и в поле фамилии", async () => {
+      startUsersApi();
+      const user = userEvent.setup();
+      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+      await expectUiView(view);
+      await screen.findByText("admin@example.com");
+      await user.click(screen.getByRole("button", { name: "Создать" }));
+
+      const dialog = await screen.findByRole("dialog", { name: "Карточка сотрудника" });
+      const email = within(dialog).getByLabelText("Email");
+      const firstName = within(dialog).getByLabelText("Имя");
+      const lastName = within(dialog).getByLabelText("Фамилия");
+      const password = within(dialog).getByLabelText("Пароль");
+      const submit = within(dialog).getByRole("button", { name: "Создать" });
+      await user.type(email, "new@example.com");
+      await user.type(password, "Secret123");
+      await user.type(firstName, "name@example.com");
+      expect(firstName).toHaveAttribute("aria-invalid", "true");
+      expect(within(dialog).getByText(/Похоже, это email/)).toBeVisible();
+      expect(submit).toBeDisabled();
+
+      await user.clear(firstName);
+      await user.type(firstName, "Новый");
+      await user.type(lastName, "surname@example.com");
+      expect(lastName).toHaveAttribute("aria-invalid", "true");
+      expect(submit).toBeDisabled();
+      expect(server?.called("POST", "/admin/users")).toBe(false);
+
+      await user.clear(lastName);
+      await user.type(lastName, "Сотрудник");
+      expect(submit).toBeEnabled();
+      expect(server?.called("POST", "/admin/users")).toBe(false);
+    });
+
+    it("показывает серверный конфликт email и сохраняет введённый черновик", async () => {
       startUsersApi([
+        {
+          method: "POST",
+          path: "/admin/users",
+          status: 409,
+          response: { detail: "Адрес электронной почты уже занят" },
+        },
+      ]);
+      const user = userEvent.setup();
+      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+      await expectUiView(view);
+      await screen.findByText("admin@example.com");
+      await user.click(screen.getByRole("button", { name: "Создать" }));
+
+      const dialog = await screen.findByRole("dialog", { name: "Карточка сотрудника" });
+      const email = within(dialog).getByLabelText("Email");
+      const firstName = within(dialog).getByLabelText("Имя");
+      const lastName = within(dialog).getByLabelText("Фамилия");
+      const password = within(dialog).getByLabelText("Пароль");
+      await user.type(email, "admin@example.com");
+      await user.type(firstName, "Черновик");
+      await user.type(lastName, "Сотрудник");
+      await user.type(password, "Secret123");
+      await user.click(within(dialog).getByRole("button", { name: "Создать" }));
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Пользователь с таким email уже существует",
+      );
+      expect(email).toHaveValue("admin@example.com");
+      expect(firstName).toHaveValue("Черновик");
+      expect(lastName).toHaveValue("Сотрудник");
+      expect(password).toHaveValue("Secret123");
+      expect(server?.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+      expect(server?.calls.find((call) => call.method === "POST")?.body).toEqual({
+        email: "admin@example.com",
+        first_name: "Черновик",
+        last_name: "Сотрудник",
+        role: "manager",
+        password: "Secret123",
+      });
+    });
+
+    it("блокирует повторное создание, пока настоящий POST ожидает ответ", async () => {
+      const response = deferred();
+      let users = USERS.map((user) => ({ ...user }));
+      server = startFakeApi([
+        authRoute(),
+        { path: "/admin/users", response: () => users },
+        {
+          method: "POST",
+          path: "/admin/users",
+          status: 201,
+          response: async (body: unknown) => {
+            await response.promise;
+            const created = { id: 3, ...(body as object), is_active: true };
+            users = [...users, created as (typeof users)[number]];
+            return created;
+          },
+        },
+      ]);
+      const user = userEvent.setup();
+      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+      await expectUiView(view);
+      await screen.findByText("admin@example.com");
+      await user.click(screen.getByRole("button", { name: "Создать" }));
+
+      const dialog = await screen.findByRole("dialog", { name: "Карточка сотрудника" });
+      await user.type(within(dialog).getByLabelText("Email"), "pending@example.com");
+      await user.type(within(dialog).getByLabelText("Пароль"), "Secret123");
+      await user.click(within(dialog).getByRole("button", { name: "Создать" }));
+      await waitFor(() => expect(server?.called("POST", "/admin/users")).toBe(true));
+
+      const pendingButton = within(dialog).getByRole("button", { name: "Сохранение…" });
+      expect(pendingButton).toBeDisabled();
+      await user.click(pendingButton);
+      expect(server?.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+
+      await act(async () => response.resolve());
+      expect(await screen.findByText("pending@example.com")).toBeVisible();
+      expect(screen.queryByRole("dialog", { name: "Карточка сотрудника" })).not.toBeInTheDocument();
+      expect(server?.calls.filter((call) => call.method === "POST")).toHaveLength(1);
+    });
+
+    it("блокирует повторное сохранение редактирования до ответа PATCH", async () => {
+      const response = deferred();
+      let users = USERS.map((user) => ({ ...user }));
+      server = startFakeApi([
+        authRoute(),
+        { path: "/admin/users", response: () => users },
         {
           method: "PATCH",
           path: "/admin/users/2",
-          response: (body: unknown) => ({ ...USERS[1], ...(body as object) }),
+          response: async (body: unknown) => {
+            await response.promise;
+            const updated = {
+              ...users.find((candidate) => candidate.id === 2)!,
+              ...(body as object),
+            };
+            users = users.map((candidate) => (candidate.id === 2 ? updated : candidate));
+            return updated;
+          },
+        },
+      ]);
+      const user = userEvent.setup();
+      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+      await expectUiView(view);
+      await screen.findByText("manager@example.com");
+      const row = screen.getByText("manager@example.com").closest("tr")!;
+      await user.click(within(row).getByRole("button", { name: "Изменить" }));
+
+      const dialog = await screen.findByRole("dialog", { name: "Карточка сотрудника" });
+      await user.clear(within(dialog).getByLabelText("Имя"));
+      await user.type(within(dialog).getByLabelText("Имя"), "Пётр Изменённый");
+      await user.click(within(dialog).getByRole("button", { name: "Сохранить" }));
+      await waitFor(() => expect(server?.called("PATCH", "/admin/users/2")).toBe(true));
+
+      const pendingButton = within(dialog).getByRole("button", { name: "Сохранение…" });
+      expect(pendingButton).toBeDisabled();
+      await user.click(pendingButton);
+      expect(server?.calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
+
+      await act(async () => response.resolve());
+      expect(await screen.findByText("Пётр Изменённый Петров")).toBeVisible();
+      expect(screen.queryByRole("dialog", { name: "Карточка сотрудника" })).not.toBeInTheDocument();
+      expect(server?.calls.filter((call) => call.method === "PATCH")).toHaveLength(1);
+    });
+
+    it("сохраняет изменённые значения точным PATCH без пустого пароля и статуса", async () => {
+      let users = USERS.map((user) => ({ ...user }));
+      server = startFakeApi([
+        authRoute(),
+        { path: "/admin/users", response: () => users },
+        {
+          method: "PATCH",
+          path: "/admin/users/2",
+          response: (body: unknown) => {
+            const updated = {
+              ...users.find((candidate) => candidate.id === 2)!,
+              ...(body as object),
+            };
+            users = users.map((candidate) => (candidate.id === 2 ? updated : candidate));
+            return updated;
+          },
         },
       ]);
       const user = userEvent.setup();
@@ -192,11 +364,20 @@ for (const view of UI_VIEWS) {
 
       const dialog = await screen.findByRole("dialog", { name: "Карточка сотрудника" });
       const email = within(dialog).getByLabelText("Email") as HTMLInputElement;
+      const firstName = within(dialog).getByLabelText("Имя");
+      const lastName = within(dialog).getByLabelText("Фамилия");
       const password = within(dialog).getByLabelText(
         "Новый пароль (пусто = не менять)",
       ) as HTMLInputElement;
       expect(email.value).toBe("manager@example.com");
       expect(password.value).toBe("");
+      await user.clear(email);
+      await user.type(email, "manager.updated@example.com");
+      await user.clear(firstName);
+      await user.type(firstName, "Пётр Иванов");
+      await user.clear(lastName);
+      await user.type(lastName, "Сидоров");
+      await user.selectOptions(within(dialog).getByLabelText("Роль"), "admin");
       await user.click(within(dialog).getByRole("button", { name: "Сохранить" }));
 
       await waitFor(() => expect(server?.called("PATCH", "/admin/users/2")).toBe(true));
@@ -204,13 +385,15 @@ for (const view of UI_VIEWS) {
         (call) => call.method === "PATCH" && call.url.endsWith("/admin/users/2"),
       );
       expect(patchCall?.body).toEqual({
-        email: "manager@example.com",
-        first_name: "Пётр",
-        last_name: "Петров",
-        role: "manager",
+        email: "manager.updated@example.com",
+        first_name: "Пётр Иванов",
+        last_name: "Сидоров",
+        role: "admin",
       });
       expect(patchCall?.body).not.toHaveProperty("password");
       expect(patchCall?.body).not.toHaveProperty("is_active");
+      expect(await screen.findByText("manager.updated@example.com")).toBeVisible();
+      expect(screen.queryByRole("dialog", { name: "Карточка сотрудника" })).not.toBeInTheDocument();
     });
 
     it("сохраняет окно и черновик при смене вида, не отправляя мутацию", async () => {
@@ -225,7 +408,9 @@ for (const view of UI_VIEWS) {
       const email = within(dialog).getByLabelText("Email") as HTMLInputElement;
       await user.type(email, "draft@example.com");
 
-      act(() => writeUiView(ADMIN_TEST_USER.id, view === "old" ? "new" : "old"));
+      await act(async () => {
+        writeUiView(ADMIN_TEST_USER.id, view === "old" ? "new" : "old");
+      });
       await expectUiView(view === "old" ? "new" : "old");
       expect(
         within(screen.getByRole("dialog", { name: "Карточка сотрудника" })).getByLabelText("Email"),

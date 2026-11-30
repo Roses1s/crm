@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SecurityPage } from "@/features/admin/SecurityPage";
 import type { BackupsResponse, LoginAttempt } from "@/shared/api/schemas";
@@ -9,6 +9,7 @@ import { authRoute, renderAdminPage, ADMIN_TEST_USER } from "@/test/admin";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
 
 const BACKUP_NAME = "crm-2026-10-05.dump";
+const QUEUED_BACKUP_NAME = "crm-2026-10-05-after-queue.dump";
 const BACKUPS: BackupsResponse = {
   storage: { files: 3, bytes: 4096, free_bytes: 6_500_000_000 },
   results: [{ name: BACKUP_NAME, size: 40_960 }],
@@ -39,6 +40,7 @@ function deferred(): Deferred {
 
 let server: FakeServer | undefined;
 afterEach(() => {
+  vi.restoreAllMocks();
   server?.restore();
   server = undefined;
 });
@@ -53,6 +55,7 @@ function startSecurityApi({
   attempts = ATTEMPTS,
   runGate,
   failRun = false,
+  runCreatesBackup = false,
   deleteGate,
   failDelete = false,
 }: {
@@ -60,6 +63,7 @@ function startSecurityApi({
   attempts?: LoginAttempt[];
   runGate?: Promise<void>;
   failRun?: boolean;
+  runCreatesBackup?: boolean;
   deleteGate?: Promise<void>;
   failDelete?: boolean;
 } = {}) {
@@ -71,6 +75,7 @@ function startSecurityApi({
     {
       method: "POST",
       path: "/admin/backup",
+      status: 202,
       response: async () => {
         if (runGate) await runGate;
         if (failRun) {
@@ -81,6 +86,13 @@ function startSecurityApi({
               headers: { "Content-Type": "application/json" },
             },
           );
+        }
+        if (runCreatesBackup) {
+          backups = {
+            ...backups,
+            results: [{ name: QUEUED_BACKUP_NAME, size: 41_000 }, ...backups.results],
+            storage: { ...backups.storage, files: backups.storage.files + 1 },
+          };
         }
         return { task_id: "task-test-1", detail: "Задача поставлена в очередь" };
       },
@@ -126,9 +138,50 @@ for (const view of UI_VIEWS) {
         "Бэкапы",
       ]);
       expect(screen.getByText(BACKUP_NAME)).toBeVisible();
+      expect(screen.queryByText(/Последней копии уже/)).not.toBeInTheDocument();
       expect(screen.getByText("unknown@crmdetroid.ru")).toBeVisible();
       expect(server?.called("GET", "/admin/backups")).toBe(true);
       expect(server?.called("GET", "/admin/login-attempts")).toBe(true);
+    });
+
+    it("отправляет настоящий POST, показывает постановку в очередь и обновляет список через 4000 мс", async () => {
+      let delayedInvalidation: (() => void) | undefined;
+      const originalSetTimeout = globalThis.setTimeout.bind(globalThis);
+      vi.spyOn(globalThis, "setTimeout").mockImplementation((callback, delay, ...args) => {
+        if (delay === 4000) {
+          delayedInvalidation = () => callback(...args);
+          return 0 as unknown as ReturnType<typeof setTimeout>;
+        }
+        return originalSetTimeout(callback, delay, ...args);
+      });
+      startSecurityApi({ runCreatesBackup: true });
+      const user = userEvent.setup();
+      renderAdminPage(<SecurityPage />, { view, route: "/admin/security" });
+      await expectUiView(view);
+      await screen.findByText(BACKUP_NAME);
+
+      const backupReads = () =>
+        server?.calls.filter((call) => call.method === "GET" && call.url.endsWith("/admin/backups"))
+          .length ?? 0;
+      expect(backupReads()).toBe(1);
+      const runButton = screen.getByRole("button", { name: "Запустить бэкап" });
+      await user.click(runButton);
+      await waitFor(() => expect(server?.called("POST", "/admin/backup")).toBe(true));
+
+      const queuedMessage = await screen.findByText(
+        "Задача поставлена в очередь — файл появится через несколько секунд.",
+      );
+      expect(queuedMessage).toBeVisible();
+      expect(server?.calls.find((call) => call.method === "POST")?.body).toBeUndefined();
+      expect(screen.getByText(BACKUP_NAME)).toBeVisible();
+      expect(screen.queryByText(QUEUED_BACKUP_NAME)).not.toBeInTheDocument();
+      expect(backupReads()).toBe(1);
+
+      expect(delayedInvalidation).toBeDefined();
+      await act(async () => delayedInvalidation?.());
+      await waitFor(() => expect(backupReads()).toBe(2));
+      expect(await screen.findByText(QUEUED_BACKUP_NAME)).toBeVisible();
+      expect(screen.getByText(/Задача поставлена в очередь/)).toBeVisible();
     });
 
     it("удаляет копию только после подтверждения и обновляет список", async () => {
@@ -210,63 +263,80 @@ describe("Безопасность — предупреждения и сост�
     });
   }
 
-  it("показывает реальные ошибки чтения и блокирует повторный запуск, пока запрос pending", async () => {
-    const runRequest = deferred();
-    server = startFakeApi([
-      authRoute(),
-      {
-        path: "/admin/backups",
-        status: 503,
-        response: { detail: "Не удалось прочитать файловое хранилище" },
-      },
-      {
-        path: "/admin/login-attempts",
-        status: 502,
-        response: { detail: "Журнал временно недоступен" },
-      },
-      {
-        method: "POST",
-        path: "/admin/backup",
-        response: async () => {
-          await runRequest.promise;
-          return new Response(
-            JSON.stringify({ detail: "Очередь резервного копирования недоступна" }),
-            {
-              status: 503,
-              headers: { "Content-Type": "application/json" },
-            },
-          );
+  for (const view of UI_VIEWS) {
+    it(`показывает реальные ошибки чтения и блокирует повторный запуск в виде «${view}»`, async () => {
+      const runRequest = deferred();
+      server = startFakeApi([
+        authRoute(),
+        {
+          path: "/admin/backups",
+          status: 503,
+          response: { detail: "Не удалось прочитать файловое хранилище" },
         },
-      },
-    ]);
-    const user = userEvent.setup();
-    renderAdminPage(<SecurityPage />, { view: "new", route: "/admin/security" });
-    await expectUiView("new");
+        {
+          path: "/admin/login-attempts",
+          status: 502,
+          response: { detail: "Журнал временно недоступен" },
+        },
+        {
+          method: "POST",
+          path: "/admin/backup",
+          status: 202,
+          response: async () => {
+            await runRequest.promise;
+            return new Response(
+              JSON.stringify({ detail: "Очередь резервного копирования недоступна" }),
+              {
+                status: 503,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          },
+        },
+      ]);
+      const user = userEvent.setup();
+      renderAdminPage(<SecurityPage />, { view, route: "/admin/security" });
+      await expectUiView(view);
 
-    expect(await screen.findByText("Не удалось загрузить сводку вложений.")).toBeVisible();
-    expect(screen.getByText("Не удалось загрузить резервные копии.")).toBeVisible();
-    expect(screen.getByText("Не удалось загрузить попытки входа.")).toBeVisible();
+      if (view === "new") {
+        expect(await screen.findByText("Не удалось загрузить сводку вложений.")).toBeVisible();
+        expect(screen.getByText("Не удалось загрузить резервные копии.")).toBeVisible();
+        expect(screen.getByText("Не удалось загрузить попытки входа.")).toBeVisible();
+      } else {
+        expect(await screen.findByText("Файлов нет")).toBeVisible();
+        expect(screen.getByText("Неудачных попыток не было")).toBeVisible();
+        expect(screen.queryByText("Не удалось загрузить резервные копии.")).not.toBeInTheDocument();
+      }
 
-    const runButton = screen.getByRole("button", { name: "Запустить бэкап" });
-    await user.click(runButton);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Запуск…" })).toBeDisabled());
-    await act(async () => runRequest.resolve());
-    expect(await screen.findByText("Очередь резервного копирования недоступна")).toBeVisible();
-    expect(server?.called("POST", "/admin/backup")).toBe(true);
-  });
+      const runButton = screen.getByRole("button", { name: "Запустить бэкап" });
+      await user.click(runButton);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Запуск…" })).toBeDisabled());
+      await act(async () => runRequest.resolve());
+      expect(server?.called("POST", "/admin/backup")).toBe(true);
+      if (view === "new") {
+        expect(await screen.findByText("Очередь резервного копирования недоступна")).toBeVisible();
+      } else {
+        expect(
+          screen.queryByText("Очередь резервного копирования недоступна"),
+        ).not.toBeInTheDocument();
+      }
+    });
 
-  it("показывает ошибку удаления, не закрывая окно подтверждения", async () => {
-    startSecurityApi({ failDelete: true });
-    const user = userEvent.setup();
-    renderAdminPage(<SecurityPage />, { view: "new", route: "/admin/security" });
-    await expectUiView("new");
-    await screen.findByText(BACKUP_NAME);
-    await user.click(screen.getByRole("button", { name: `Удалить ${BACKUP_NAME}` }));
+    it(`показывает ошибку удаления, не закрывая окно в виде «${view}»`, async () => {
+      startSecurityApi({ failDelete: true });
+      const user = userEvent.setup();
+      renderAdminPage(<SecurityPage />, { view, route: "/admin/security" });
+      await expectUiView(view);
+      await screen.findByText(BACKUP_NAME);
+      await user.click(screen.getByRole("button", { name: `Удалить ${BACKUP_NAME}` }));
 
-    const dialog = screen.getByRole("dialog", { name: "Удаление резервной копии" });
-    await user.click(within(dialog).getByRole("button", { name: "Удалить" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Не удалось удалить копию.");
-    expect(screen.getByRole("dialog", { name: "Удаление резервной копии" })).toBeVisible();
-    expect(server?.called("DELETE", `/admin/backups/${BACKUP_NAME}`)).toBe(true);
-  });
+      const dialog = screen.getByRole("dialog", { name: "Удаление резервной копии" });
+      await user.click(within(dialog).getByRole("button", { name: "Удалить" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Не удалось удалить копию.",
+      );
+      expect(screen.getByRole("dialog", { name: "Удаление резервной копии" })).toBeVisible();
+      expect(server?.called("DELETE", `/admin/backups/${BACKUP_NAME}`)).toBe(true);
+    });
+  }
 });
