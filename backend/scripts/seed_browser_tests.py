@@ -155,7 +155,7 @@ async def seed() -> None:
             logist_phone="+7 900 500-00-05",
             logist_email="unassigned-secret@crmdetroid.ru",
             priority=2,
-            stage_id=first.id,
+            stage_id=colleague_stage.id,
             assigned_to_id=None,
         )
         matrix_long_name = Lead(
@@ -168,8 +168,8 @@ async def seed() -> None:
             logist_phone="+7 900 600-00-06",
             logist_email="matrix@crmdetroid.ru",
             priority=3,
-            stage_id=first.id,
-            assigned_to_id=admin.id,
+            stage_id=manager_stage.id,
+            assigned_to_id=manager.id,
         )
         matrix_lost = Lead(
             name="Матрица — проигранный клиент",
@@ -177,8 +177,8 @@ async def seed() -> None:
             priority=1,
             is_archived=True,
             loss_reason_id=manager_loss.id,
-            stage_id=second.id,
-            assigned_to_id=admin.id,
+            stage_id=manager_stage.id,
+            assigned_to_id=manager.id,
         )
         browser_customers = [
             own_active,
