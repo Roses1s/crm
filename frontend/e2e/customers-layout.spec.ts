@@ -792,6 +792,56 @@ test("клиенты: вторая серверная страница и фил
   await expect(page.getByText("1-60 / 161")).toBeVisible();
 });
 
+test("клиенты: перезагрузка сохраняет новый вид, таблицу, поиск и серверный фильтр", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  await setUiView(page, "new");
+
+  const initialRequest = waitForCustomerResponse(page, {
+    page: "1",
+    page_size: "60",
+    search: ACCESS_SEARCH,
+    archived: "true",
+  });
+  await page.goto(`/customers?search=${encodeURIComponent(ACCESS_SEARCH)}&view=lost`);
+  const initialPage = await readCustomerPage(await initialRequest);
+  expect(initialPage.count).toBeGreaterThan(0);
+  await setLayout(page, "table");
+  await expect(page.getByRole("textbox", { name: "Поиск" })).toHaveValue(ACCESS_SEARCH);
+  await expect(page.getByRole("button", { name: "Проигранные", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("region", { name: "Таблица клиентов" })).toBeVisible();
+
+  const reloadRequest = waitForCustomerResponse(page, {
+    page: "1",
+    page_size: "60",
+    search: ACCESS_SEARCH,
+    archived: "true",
+  });
+  await page.reload();
+  const reloadedPage = await readCustomerPage(await reloadRequest);
+  expect(reloadedPage.count).toBe(initialPage.count);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+  await expect(page).toHaveURL(
+    new RegExp(`/customers\\?search=${encodeURIComponent(ACCESS_SEARCH)}&view=lost`),
+  );
+  await expect(page.getByRole("textbox", { name: "Поиск" })).toHaveValue(ACCESS_SEARCH);
+  await expect(page.getByRole("button", { name: "Таблица" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Проигранные", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("region", { name: "Таблица клиентов" })).toBeVisible();
+  await expect(page.getByText(initialPage.results[0]!.name, { exact: true })).toBeVisible();
+  await expectLayoutPreference(page, "table");
+});
+
 test("клиенты: таблица прокручивается клавиатурой внутри региона без сдвига страницы", async ({
   page,
 }) => {
