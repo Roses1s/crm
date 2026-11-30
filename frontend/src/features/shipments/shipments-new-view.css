@@ -190,8 +190,9 @@ html[data-ui="new"] .crm-shipments-table__link:focus-visible {
   outline-offset: 2px;
 }
 
-html[data-ui="new"] .crm-shipments-table__date,
-html[data-ui="new"] .crm-shipments-table__carrier {
+/* Ячейки даты/перевозчика должны переопределить базовый цвет всех td. */
+html[data-ui="new"] .crm-shipments-table--new td.crm-shipments-table__date,
+html[data-ui="new"] .crm-shipments-table--new td.crm-shipments-table__carrier {
   padding: 7px 14px;
   color: var(--nv-ink-2);
   font-size: 10.5px;

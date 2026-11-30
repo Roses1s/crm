@@ -109,6 +109,8 @@ test("список заявок: геометрия, цвета, прокрут�
       await expect(nullRow.locator("td").nth(6)).toHaveText("—");
       await expect(nullRow.locator("td").nth(7)).toHaveText("—");
 
+      const dateCell = negativeRow.locator("td").nth(1);
+      const carrierCell = negativeRow.locator("td").nth(4);
       const negativeMargin = negativeRow.locator("td").nth(6);
       const positiveMargin = positiveRow.locator("td").nth(6);
       await expect(negativeMargin).toHaveText("-61,48");
@@ -129,8 +131,15 @@ test("список заявок: геометрия, цвета, прокрут�
         return {
           money: resolveColor("--nv-money"),
           danger: resolveColor("--nv-danger"),
+          ink2: resolveColor("--nv-ink-2"),
         };
       });
+      expect(await dateCell.evaluate((cell) => getComputedStyle(cell).color)).toBe(
+        expectedColors.ink2,
+      );
+      expect(await carrierCell.evaluate((cell) => getComputedStyle(cell).color)).toBe(
+        expectedColors.ink2,
+      );
       expect(await positiveMargin.evaluate((cell) => getComputedStyle(cell).color)).toBe(
         expectedColors.money,
       );
