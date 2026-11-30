@@ -51,6 +51,8 @@ export function CustomersPage() {
   }
 
   useEffect(() => {
+    if (searchInput === search) return;
+
     const timer = setTimeout(() => {
       setParams(
         (prev) => {
@@ -63,7 +65,7 @@ export function CustomersPage() {
       );
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput, setParams]);
+  }, [searchInput, search, setParams]);
 
   const {
     data: customersPage,
