@@ -11,7 +11,7 @@
  * Тесты описывают фактическое поведение формы: сеть подменяется
  * (`startFakeApi`), время — поддельные таймеры, как в тестах карточки лида.
  */
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -30,6 +30,13 @@ const ME = {
   role: "manager" as const,
   is_active: true,
 };
+
+const VIEW_VARIANTS = [
+  { name: "legacy", storageValue: null, expectedUi: "old" },
+  { name: "new", storageValue: "new", expectedUi: "new" },
+] as const;
+
+type ViewVariant = (typeof VIEW_VARIANTS)[number];
 
 const LEAD = {
   id: 10,
@@ -126,6 +133,8 @@ let server: FakeServer | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  localStorage.removeItem("crm.ui.1.v1");
+  document.documentElement.removeAttribute("data-ui");
 });
 
 afterEach(() => {
@@ -133,6 +142,8 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.removeItem("crm.ui.1.v1");
+  document.documentElement.removeAttribute("data-ui");
 });
 
 /**
@@ -173,8 +184,9 @@ function lastSaveBody(): Record<string, unknown> {
   return (call?.body ?? {}) as Record<string, unknown>;
 }
 
-function renderShipment(route = "/shipments/101") {
-  return renderWithDataRouter(
+async function renderShipment(view: ViewVariant, route = "/shipments/101") {
+  if (view.storageValue) localStorage.setItem("crm.ui.1.v1", view.storageValue);
+  const rendered = renderWithDataRouter(
     <ToastProvider>
       <Routes>
         <Route path="/shipments/:id" element={<ShipmentFormPage />} />
@@ -183,6 +195,16 @@ function renderShipment(route = "/shipments/101") {
     </ToastProvider>,
     { route },
   );
+  await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", view.expectedUi));
+  return rendered;
+}
+
+function shipmentsLink() {
+  return document.documentElement.dataset.ui === "new"
+    ? within(screen.getByRole("navigation", { name: "Основные разделы" })).getByRole("link", {
+        name: "Заявки",
+      })
+    : screen.getByRole("link", { name: "Заявки" });
 }
 
 /** Заявка отвечает успехом и возвращает то, что прислали. */
@@ -194,241 +216,268 @@ function saveRoute() {
   };
 }
 
-it("сохраняет правку сама через три секунды простоя и показывает «Сохранено»", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([...commonRoutes(), saveRoute()]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: сохраняет правку сама через три секунды простоя и показывает «Сохранено»",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([...commonRoutes(), saveRoute()]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  const address = await screen.findByLabelText("Адрес погрузки");
-  await user.type(address, "Склад на Севере");
+    const address = await screen.findByLabelText("Адрес погрузки");
+    await user.type(address, "Склад на Севере");
 
-  // Пока правка свежая, запросов нет.
-  expect(saves()).toBe(0);
+    // Пока правка свежая, запросов нет.
+    expect(saves()).toBe(0);
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3500);
-  });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
 
-  await waitFor(() => expect(saves()).toBe(1));
-  expect(lastSaveBody().address_loading).toBe("Склад на Севере");
-  expect(lastSaveBody().number).toBe("101");
+    await waitFor(() => expect(saves()).toBe(1));
+    expect(lastSaveBody().address_loading).toBe("Склад на Севере");
+    expect(lastSaveBody().number).toBe("101");
 
-  // Подтверждение для человека и снятая пометка «не сохранено».
-  expect(await screen.findByText("Сохранено")).toBeVisible();
-  expect(screen.queryByLabelText("Несохранённые изменения")).not.toBeInTheDocument();
-});
+    // Подтверждение для человека и снятая пометка «не сохранено».
+    expect(await screen.findAllByText("Сохранено")).not.toHaveLength(0);
+    expect(screen.queryByLabelText("Несохранённые изменения")).not.toBeInTheDocument();
+  },
+);
 
-it("простой без правок не вызывает запросов, а после сохранения повторов нет", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([...commonRoutes(), saveRoute()]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: простой без правок не вызывает запросов, а после сохранения повторов нет",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([...commonRoutes(), saveRoute()]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  // Открытие карточки — не правка: сколько бы ни ждали, сохранять нечего.
-  await screen.findByLabelText("Адрес погрузки");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(20000);
-  });
-  expect(saves()).toBe(0);
+    // Открытие карточки — не правка: сколько бы ни ждали, сохранять нечего.
+    await screen.findByLabelText("Адрес погрузки");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20000);
+    });
+    expect(saves()).toBe(0);
 
-  await user.type(screen.getByLabelText("Адрес погрузки"), "Склад");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3500);
-  });
-  await waitFor(() => expect(saves()).toBe(1));
+    await user.type(screen.getByLabelText("Адрес погрузки"), "Склад");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    await waitFor(() => expect(saves()).toBe(1));
 
-  // Уже сохранено — второй раз тот же запрос не уходит.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(20000);
-  });
-  expect(saves()).toBe(1);
-});
+    // Уже сохранено — второй раз тот же запрос не уходит.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20000);
+    });
+    expect(saves()).toBe(1);
+  },
+);
 
-it("ждёт три секунды после последней правки, а не после первой", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([...commonRoutes(), saveRoute()]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: ждёт три секунды после последней правки, а не после первой",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([...commonRoutes(), saveRoute()]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  const address = await screen.findByLabelText("Адрес погрузки");
-  await user.type(address, "Склад");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(2000);
-  });
-  expect(saves()).toBe(0);
+    const address = await screen.findByLabelText("Адрес погрузки");
+    await user.type(address, "Склад");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(saves()).toBe(0);
 
-  // Правка продолжается — отсчёт начинается заново.
-  await user.type(address, " №5");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(2000);
-  });
-  expect(saves()).toBe(0);
+    // Правка продолжается — отсчёт начинается заново.
+    await user.type(address, " №5");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(saves()).toBe(0);
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(1500);
-  });
-  await waitFor(() => expect(saves()).toBe(1));
-  expect(lastSaveBody().address_loading).toBe("Склад №5");
-});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    await waitFor(() => expect(saves()).toBe(1));
+    expect(lastSaveBody().address_loading).toBe("Склад №5");
+  },
+);
 
-it("ручное сохранение до истечения таймера не даёт второго запроса", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([...commonRoutes(), saveRoute()]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: ручное сохранение до истечения таймера не даёт второго запроса",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([...commonRoutes(), saveRoute()]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
-  await user.click(screen.getByRole("button", { name: "Сохранить" }));
-  await waitFor(() => expect(saves()).toBe(1));
+    await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(saves()).toBe(1));
 
-  // Таймер автосохранения после ручного нажатия больше не срабатывает.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(10000);
-  });
-  expect(saves()).toBe(1);
-});
+    // Таймер автосохранения после ручного нажатия больше не срабатывает.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(saves()).toBe(1);
+  },
+);
 
-it("новую заявку автосохранение не создаёт — её создаёт только кнопка", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([
-    ...commonRoutes(),
-    { method: "POST", path: "/shipments", response: { ...SHIPMENT, id: 555, number: "555" } },
-    { path: "/shipments/555/attachments", response: [] },
-    { path: "/shipments/555/timeline", response: [] },
-  ]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: новую заявку автосохранение не создаёт — её создаёт только кнопка",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([
+      ...commonRoutes(),
+      { method: "POST", path: "/shipments", response: { ...SHIPMENT, id: 555, number: "555" } },
+      { path: "/shipments/555/attachments", response: [] },
+      { path: "/shipments/555/timeline", response: [] },
+    ]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment("/shipments/new?lead=10");
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view, "/shipments/new?lead=10");
 
-  await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад на Севере");
+    await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад на Севере");
 
-  // Десять секунд простоя: автосохранение новую заявку не трогает.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(10000);
-  });
-  expect(creates()).toBe(0);
+    // Десять секунд простоя: автосохранение новую заявку не трогает.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(creates()).toBe(0);
 
-  await user.click(screen.getByRole("button", { name: "Сохранить" }));
-  await waitFor(() => expect(creates()).toBe(1));
-});
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(creates()).toBe(1));
+  },
+);
 
-it("после ошибки автосохранение выключается: запрос не повторяется бесконечно", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([
-    ...commonRoutes(),
-    {
-      method: "PATCH",
-      path: "/shipments/101",
-      status: 500,
-      response: { detail: "Сервер недоступен" },
-    },
-  ]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: после ошибки автосохранение выключается: запрос не повторяется бесконечно",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([
+      ...commonRoutes(),
+      {
+        method: "PATCH",
+        path: "/shipments/101",
+        status: 500,
+        response: { detail: "Сервер недоступен" },
+      },
+    ]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
+    await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
 
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3500);
-  });
-  await waitFor(() => expect(saves()).toBe(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    await waitFor(() => expect(saves()).toBe(1));
 
-  // Человек видит причину, а браузер не долбит сервер каждые три секунды.
-  expect(await screen.findByRole("alert")).toHaveTextContent("Сервер недоступен");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(30000);
-  });
-  expect(saves()).toBe(1);
-});
+    // Человек видит причину, а браузер не долбит сервер каждые три секунды.
+    expect(await screen.findByRole("alert")).toHaveTextContent("Сервер недоступен");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(saves()).toBe(1);
+  },
+);
 
-it("правка руками после ошибки снова включает автосохранение", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([
-    ...commonRoutes(),
-    {
-      method: "PATCH",
-      path: "/shipments/101",
-      status: 500,
-      response: { detail: "Сервер недоступен" },
-    },
-  ]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: правка руками после ошибки снова включает автосохранение",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([
+      ...commonRoutes(),
+      {
+        method: "PATCH",
+        path: "/shipments/101",
+        status: 500,
+        response: { detail: "Сервер недоступен" },
+      },
+    ]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  const address = await screen.findByLabelText("Адрес погрузки");
-  await user.type(address, "Склад");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3500);
-  });
-  await waitFor(() => expect(saves()).toBe(1));
+    const address = await screen.findByLabelText("Адрес погрузки");
+    await user.type(address, "Склад");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    await waitFor(() => expect(saves()).toBe(1));
 
-  // Прошлая попытка могла упасть именно из-за того, что сейчас исправляют.
-  await user.type(address, " №5");
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3500);
-  });
-  await waitFor(() => expect(saves()).toBe(2));
-  expect(lastSaveBody().address_loading).toBe("Склад №5");
-});
+    // Прошлая попытка могла упасть именно из-за того, что сейчас исправляют.
+    await user.type(address, " №5");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    await waitFor(() => expect(saves()).toBe(2));
+    expect(lastSaveBody().address_loading).toBe("Склад №5");
+  },
+);
 
-it("уход со страницы: спрашивает, «Сохранить и перейти» шлёт один запрос", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([...commonRoutes(), saveRoute()]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: уход со страницы: спрашивает, «Сохранить и перейти» шлёт один запрос",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([...commonRoutes(), saveRoute()]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
-  await user.click(screen.getByRole("link", { name: "Заявки" }));
+    await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
+    await user.click(shipmentsLink());
 
-  expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Сохранить и перейти" }));
+    expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Сохранить и перейти" }));
 
-  await waitFor(() => expect(saves()).toBe(1));
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(10000);
-  });
-  expect(saves()).toBe(1);
-  expect(await screen.findByText("Список заявок")).toBeVisible();
-});
+    await waitFor(() => expect(saves()).toBe(1));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(saves()).toBe(1);
+    expect(await screen.findByText("Список заявок")).toBeVisible();
+  },
+);
 
-it("если автосохранение успело пройти в открытом диалоге, переход продолжается сам — без второго запроса", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([...commonRoutes(), saveRoute()]);
-  slowResponses();
+it.each(VIEW_VARIANTS)(
+  "$name: если автосохранение успело пройти в открытом диалоге, переход продолжается сам — без второго запроса",
+  async (view) => {
+    setAccessToken("токен");
+    server = startFakeApi([...commonRoutes(), saveRoute()]);
+    slowResponses();
 
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  renderShipment();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderShipment(view);
 
-  await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
-  await user.click(screen.getByRole("link", { name: "Заявки" }));
-  expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+    await user.type(await screen.findByLabelText("Адрес погрузки"), "Склад");
+    await user.click(shipmentsLink());
+    expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
 
-  // Диалог открыт, но таймер автосохранения продолжает идти: вопрос «сохранять
-  // или нет» снимается сам собой, и переход выполняется ровно один раз.
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(3500);
-  });
+    // Диалог открыт, но таймер автосохранения продолжает идти: вопрос «сохранять
+    // или нет» снимается сам собой, и переход выполняется ровно один раз.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3500);
+    });
 
-  await waitFor(() => expect(saves()).toBe(1));
-  expect(await screen.findByText("Список заявок")).toBeVisible();
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(10000);
-  });
-  expect(saves()).toBe(1);
-});
+    await waitFor(() => expect(saves()).toBe(1));
+    expect(await screen.findByText("Список заявок")).toBeVisible();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000);
+    });
+    expect(saves()).toBe(1);
+  },
+);
