@@ -284,8 +284,15 @@ test("карточка заявки и копия сохраняют черно�
   );
   expect(writes).toEqual([]);
 
-  await page.getByRole("button", { name: "Меню профиля" }).click();
-  await page.getByRole("switch", { name: "Новый вид" }).click();
+  // Переключение вида может оставить меню открытым: не закрываем его повторным кликом.
+  const profileMenu = page.getByRole("menu");
+  if (!(await profileMenu.isVisible())) {
+    await page.getByRole("button", { name: "Меню профиля" }).click();
+  }
+  await expect(profileMenu).toBeVisible();
+  const newViewSwitch = profileMenu.getByRole("switch", { name: "Новый вид" });
+  await expect(newViewSwitch).toHaveAttribute("aria-checked", "false");
+  await newViewSwitch.click();
   await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   await expect(page.locator(".crm-shipment-group")).toHaveCount(5);
   await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("");
