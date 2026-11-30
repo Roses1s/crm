@@ -123,13 +123,44 @@ async function openNewLead(page: Page) {
 }
 
 async function expectResponsivePageWidth(page: Page, width: number) {
-  const dimensions = await page.evaluate(() => ({
-    viewport: window.innerWidth,
-    document: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth,
-  }));
+  const dimensions = await page.evaluate(() => {
+    const overflowingElements = Array.from(document.querySelectorAll<HTMLElement>("body *"))
+      .flatMap((element) => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0 || rect.right <= window.innerWidth + 1) return [];
+        const style = getComputedStyle(element);
+        return [
+          {
+            tag: element.tagName.toLowerCase(),
+            id: element.id,
+            className: element.className,
+            left: Math.round(rect.left),
+            right: Math.round(rect.right),
+            width: Math.round(rect.width),
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+            position: style.position,
+            display: style.display,
+            visibility: style.visibility,
+            overflowX: style.overflowX,
+            text: element.textContent?.replace(/\s+/g, " ").trim().slice(0, 70),
+          },
+        ];
+      })
+      .sort((a, b) => b.right - a.right)
+      .slice(0, 12);
+    return {
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      overflowingElements,
+    };
+  });
   expect(dimensions.viewport).toBe(width);
-  expect(dimensions.document, `document width at viewport ${width}`).toBeLessThanOrEqual(width + 1);
+  expect(
+    dimensions.document,
+    `document width at viewport ${width}; overflowing elements: ${JSON.stringify(dimensions.overflowingElements)}`,
+  ).toBeLessThanOrEqual(width + 1);
   expect(dimensions.body, `body width at viewport ${width}`).toBeLessThanOrEqual(width + 1);
 }
 
@@ -657,6 +688,7 @@ test("быстрое создание заявки: границы, доступ
       for (const height of REFERENCE_HEIGHTS) {
         await page.setViewportSize({ width, height });
         await expect(dialog).toBeVisible();
+        await expectResponsivePageWidth(page, width);
         const geometry = await expectDialogContentFits(dialog, width, height);
         expect(geometry.backdrop).toMatchObject({ padding: "16px", alignment: "center" });
         expect(geometry.panel.borderRadius).toEqual({
