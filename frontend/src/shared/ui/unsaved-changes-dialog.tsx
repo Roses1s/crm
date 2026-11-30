@@ -5,6 +5,7 @@ export function UnsavedChangesDialog({
   saving,
   canSave = true,
   error,
+  variant = "default",
   onSaveAndLeave,
   onLeaveWithoutSaving,
   onStay,
@@ -12,12 +13,13 @@ export function UnsavedChangesDialog({
   saving: boolean;
   canSave?: boolean;
   error?: string;
+  variant?: "default" | "crm-new";
   onSaveAndLeave: () => void;
   onLeaveWithoutSaving: () => void;
   onStay: () => void;
 }) {
   return (
-    <Modal label="Несохранённые изменения" onClose={onStay} zClassName="z-[80]">
+    <Modal label="Несохранённые изменения" onClose={onStay} zClassName="z-[80]" variant={variant}>
       <h2 className="text-[16px] font-semibold text-odoo-text">Есть несохранённые изменения</h2>
       <p className="mt-2 text-[13px] leading-5 text-odoo-text-muted">
         Сохранить их перед переходом на другую страницу?

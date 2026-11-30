@@ -192,7 +192,7 @@ it("показывает проигранную карточку прежнем�
   expect(screen.getByText(/сначала восстановите карточку/i)).toBeVisible();
 });
 
-it("предупреждает об уходе с новой карточки, даже если заполнен только ИНН", async () => {
+it("предупреждает об уходе с новой карточки, даже если заполнен только ИНН", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([...commonRoutes(), { path: "/crm/customers/by-inn", response: [] }]);
 
@@ -202,7 +202,15 @@ it("предупреждает об уходе с новой карточки, �
   await user.type(await screen.findByRole("textbox", { name: "ИНН" }), "7701234567");
   await user.click(screen.getByRole("link", { name: "Лиды" }));
 
-  expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+  const dialog = await screen.findByRole("dialog", { name: "Несохранённые изменения" });
+  expect(dialog).toBeVisible();
+  if (view === "new") {
+    expect(dialog).toHaveClass("nv-modal-panel--crm-new");
+    expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
+  } else {
+    expect(dialog).not.toHaveClass("nv-modal-panel--crm-new");
+    expect(dialog.parentElement).not.toHaveClass("nv-modal-backdrop--crm-new");
+  }
 });
 
 it("смена вида сохраняет черновик лида и прежнюю защиту от ухода со страницы", async () => {
@@ -223,6 +231,9 @@ it("смена вида сохраняет черновик лида и преж
   expect(document.documentElement).toHaveAttribute("data-ui", "new");
   await user.click(screen.getAllByRole("link", { name: "Лиды" })[0]!);
 
-  expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+  const dialog = await screen.findByRole("dialog", { name: "Несохранённые изменения" });
+  expect(dialog).toBeVisible();
+  expect(dialog).toHaveClass("nv-modal-panel--crm-new");
+  expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
   expect(company).toHaveValue("ООО Ромашка Черновик");
 });

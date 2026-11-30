@@ -151,6 +151,8 @@ test("переключение вида не теряет черновик но�
     .click();
   const dialog = page.getByRole("dialog", { name: "Несохранённые изменения" });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveClass(/nv-modal-panel--crm-new/);
+  await expect(dialog.locator("..")).toHaveClass(/nv-modal-backdrop--crm-new/);
   await expect(name).toHaveValue(draft);
   await dialog.getByRole("button", { name: "Остаться" }).click();
 

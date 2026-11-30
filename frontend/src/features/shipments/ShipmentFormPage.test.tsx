@@ -8,7 +8,7 @@
  * и подстановка лида по ссылке `?lead=` — с настоящими запросами и проверкой,
  * что лишнего на сервер не уходит.
  */
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { afterEach, expect, it } from "vitest";
@@ -90,6 +90,8 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
+  localStorage.removeItem("crm.ui.1.v1");
+  document.documentElement.removeAttribute("data-ui");
 });
 
 function commonRoutes(shipment: unknown = SHIPMENT, currentUser: unknown = ME) {
@@ -217,6 +219,37 @@ it("сохраняет изменённую заявку перед перехо
 
   expect(await screen.findByText("Список заявок")).toBeVisible();
   expect(server.called("PATCH", "/shipments/101")).toBe(true);
+});
+
+it("оставляет общий диалог заявки без CRM-варианта в новом виде", async () => {
+  localStorage.setItem("crm.ui.1.v1", "new");
+  setAccessToken("токен");
+  server = startFakeApi([
+    ...commonRoutes(),
+    {
+      method: "PATCH",
+      path: "/shipments/101",
+      response: (body: unknown) => ({ ...SHIPMENT, ...(body as object) }),
+    },
+  ]);
+
+  const user = userEvent.setup();
+  renderShipment();
+
+  const createdAt = (await screen.findByLabelText("Дата создания")) as HTMLInputElement;
+  await waitFor(() => expect(createdAt.value).toBe("2026-01-15T09:30"));
+  await user.clear(createdAt);
+  await user.type(createdAt, "2025-12-01T00:00");
+  await user.click(
+    within(screen.getByRole("navigation", { name: "Основные разделы" })).getByRole("link", {
+      name: "Заявки",
+    }),
+  );
+
+  const dialog = await screen.findByRole("dialog", { name: "Несохранённые изменения" });
+  expect(document.documentElement).toHaveAttribute("data-ui", "new");
+  expect(dialog).not.toHaveClass("nv-modal-panel--crm-new");
+  expect(dialog.parentElement).not.toHaveClass("nv-modal-backdrop--crm-new");
 });
 
 it("защищает даже новую заявку без выбранного лида", async () => {

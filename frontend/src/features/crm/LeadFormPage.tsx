@@ -664,6 +664,7 @@ function LeadForm({ id }: { id?: string }) {
       {blocker.state === "blocked" && (
         <UnsavedChangesDialog
           saving={saving}
+          variant={newView ? "crm-new" : "default"}
           canSave={!leadConflict && !lead?.is_archived && (!isNew || Boolean(form.name.trim()))}
           error={error}
           onSaveAndLeave={saveAndLeave}

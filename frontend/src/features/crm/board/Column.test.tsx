@@ -78,6 +78,8 @@ describe("шапка этапа канбана", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Удаление этапа" });
     expect(dialog).toHaveClass("crm-stage-delete-dialog");
+    expect(dialog).not.toHaveClass("nv-modal-panel--crm-new");
+    expect(dialog.parentElement).not.toHaveClass("nv-modal-backdrop--crm-new");
     expect(screen.getByText(/В этапе 41 лид/)).toBeVisible();
     expect(screen.getByRole("option", { name: "В работе" })).toHaveValue("2");
     await user.click(screen.getByRole("button", { name: "Отмена" }));
