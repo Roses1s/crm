@@ -240,8 +240,9 @@ it.each(VIEW_VARIANTS)(
     expect(lastSaveBody().address_loading).toBe("Склад на Севере");
     expect(lastSaveBody().number).toBe("101");
 
-    // Подтверждение для человека и снятая пометка «не сохранено».
-    expect(await screen.findAllByText("Сохранено")).not.toHaveLength(0);
+    // Проверяем именно видимый toast: в шапке есть второе «Сохранено».
+    const confirmation = await screen.findByText("Сохранено", { selector: ".nv-toast" });
+    expect(confirmation).toBeVisible();
     expect(screen.queryByLabelText("Несохранённые изменения")).not.toBeInTheDocument();
   },
 );
