@@ -1,10 +1,13 @@
+import { Pencil, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 
+import { UserFormDialog } from "@/features/admin/UserFormDialog";
 import { ApiError } from "@/shared/api/client";
-import { useDeleteUser, useUsers } from "@/shared/api/hooks";
+import { useDeleteUser, useMe, useUsers } from "@/shared/api/hooks";
+import { useUiView } from "@/shared/lib/ui-view";
 import type { User } from "@/shared/types";
 import { Button } from "@/shared/ui/button";
-import { UserFormDialog } from "@/features/admin/UserFormDialog";
+import { NewViewBadge, NewViewTable } from "@/shared/ui/new-view-primitives";
 
 const ROLE_ORDER: Record<string, number> = { admin: 0, manager: 1 };
 const ROLE_LABEL: Record<string, string> = {
@@ -21,8 +24,12 @@ function fullName(user: { first_name?: string; last_name?: string }): string {
  * в модальном окне (`UserFormDialog`): один и тот же компонент работает
  * и для создания, и для редактирования — с переданным `user` или без.
  */
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- the scroll region is intentionally keyboard-operable. */
 export function UsersPage() {
   const { data: users = [] } = useUsers();
+  const { data: currentUser } = useMe();
+  const [uiView] = useUiView(currentUser?.id);
+  const newView = uiView === "new";
   const remove = useDeleteUser();
 
   const [dialog, setDialog] = useState<"create" | User | null>(null);
@@ -38,64 +45,90 @@ export function UsersPage() {
   }
 
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h2>Пользователи</h2>
-        <Button onClick={() => setDialog("create")}>Создать</Button>
+    <section className="nv-admin-panel">
+      <div className="mb-4 flex items-center justify-between nv-admin-panel__heading">
+        <div className="min-w-0">
+          <h2>Пользователи</h2>
+          {newView && <p className="nv-admin-panel__subtitle">Учётные записи и роли сотрудников</p>}
+        </div>
+        <Button size="sm" onClick={() => setDialog("create")}>
+          {newView && <UserPlus aria-hidden="true" className="nv-admin-panel__button-icon" />}
+          Создать
+        </Button>
       </div>
 
-      {error && <p className="mb-3 text-sm text-odoo-danger">{error}</p>}
+      {error && <p className="mb-3 text-sm text-odoo-danger nv-admin-panel__error">{error}</p>}
 
-      <table className="w-full text-sm">
-        <thead className="bg-odoo-bg text-xs uppercase text-odoo-text-muted">
-          <tr>
-            <th className="w-12 p-2 text-left">№</th>
-            <th className="p-2 text-left">Email</th>
-            <th className="p-2 text-left">ФИО</th>
-            <th className="p-2 text-left">Роль</th>
-            <th className="p-2 text-left">Активен</th>
-            <th className="p-2 text-left">Действия</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((user, index) => (
-            <tr
-              key={user.id}
-              className="h-10 border-b border-odoo-border-light bg-odoo-surface hover:bg-odoo-bg"
-            >
-              <td className="p-2 text-odoo-text-muted">{index + 1}</td>
-              <td className="p-2">{user.email}</td>
-              <td className="p-2">
-                {fullName(user) || <span className="text-odoo-text-light">— не указано —</span>}
-              </td>
-              <td className="p-2">{ROLE_LABEL[user.role] ?? user.role}</td>
-              <td className="p-2">{user.is_active ? "да" : "нет"}</td>
-              <td className="p-2">
-                <button
-                  type="button"
-                  className="mr-2 text-odoo-action hover:underline"
-                  onClick={() => setDialog(user)}
-                >
-                  Изменить
-                </button>
-                <button
-                  type="button"
-                  className="text-odoo-danger hover:underline"
-                  onClick={() => {
-                    if (!window.confirm(`Удалить ${user.email}?`)) return;
-                    setError("");
-                    remove.mutate(user.id, {
-                      onError: (err) => setError(describeDeleteError(err)),
-                    });
-                  }}
-                >
-                  Удалить
-                </button>
-              </td>
+      <div
+        className="nv-admin-table-scroll"
+        role="region"
+        aria-label="Список пользователей"
+        tabIndex={0}
+        data-admin-table="users"
+      >
+        <NewViewTable className="w-full text-sm nv-admin-table nv-admin-table--users">
+          <thead className="bg-odoo-bg text-xs uppercase text-odoo-text-muted">
+            <tr>
+              <th className="w-12 p-2 text-left">№</th>
+              <th className="p-2 text-left">Email</th>
+              <th className="p-2 text-left">ФИО</th>
+              <th className="p-2 text-left">Роль</th>
+              <th className="p-2 text-left">Активен</th>
+              <th className="p-2 text-left">Действия</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((user, index) => (
+              <tr
+                key={user.id}
+                className={`h-10 border-b border-odoo-border-light bg-odoo-surface hover:bg-odoo-bg ${!user.is_active ? "nv-admin-table__row--muted" : ""}`}
+              >
+                <td className="p-2 text-odoo-text-muted nv-admin-table__number">{index + 1}</td>
+                <td className="p-2 nv-admin-table__primary">{user.email}</td>
+                <td className="p-2">
+                  {fullName(user) || <span className="text-odoo-text-light">— не указано —</span>}
+                </td>
+                <td className="p-2">
+                  <NewViewBadge tone={user.role === "admin" ? "info" : "neutral"}>
+                    {ROLE_LABEL[user.role] ?? user.role}
+                  </NewViewBadge>
+                </td>
+                <td className="p-2">
+                  <NewViewBadge tone={user.is_active ? "success" : "neutral"}>
+                    {user.is_active ? "да" : "нет"}
+                  </NewViewBadge>
+                </td>
+                <td className="p-2">
+                  <div className="nv-admin-actions">
+                    <button
+                      type="button"
+                      className="mr-2 text-odoo-action hover:underline nv-admin-action"
+                      onClick={() => setDialog(user)}
+                    >
+                      {newView && <Pencil aria-hidden="true" className="nv-admin-action__icon" />}
+                      Изменить
+                    </button>
+                    <button
+                      type="button"
+                      className="text-odoo-danger hover:underline nv-admin-action nv-admin-action--danger"
+                      onClick={() => {
+                        if (!window.confirm(`Удалить ${user.email}?`)) return;
+                        setError("");
+                        remove.mutate(user.id, {
+                          onError: (err) => setError(describeDeleteError(err)),
+                        });
+                      }}
+                    >
+                      {newView && <Trash2 aria-hidden="true" className="nv-admin-action__icon" />}
+                      Удалить
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </NewViewTable>
+      </div>
 
       {dialog && (
         <UserFormDialog
@@ -103,6 +136,6 @@ export function UsersPage() {
           onClose={() => setDialog(null)}
         />
       )}
-    </div>
+    </section>
   );
 }

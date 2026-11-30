@@ -1,3 +1,4 @@
+import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { ApiError } from "@/shared/api/client";
@@ -5,16 +6,19 @@ import {
   useAdminAccountants,
   useCreateAccountant,
   useDeleteAccountant,
+  useMe,
   useRestoreAccountant,
   useUpdateAccountant,
 } from "@/shared/api/hooks";
+import { useUiView } from "@/shared/lib/ui-view";
 import type { Accountant } from "@/shared/types";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
+import { NewViewBadge, NewViewTable } from "@/shared/ui/new-view-primitives";
 
 const inputClass =
-  "w-full rounded-[4px] border border-odoo-border bg-odoo-surface px-2 py-1.5 text-[13px] text-odoo-text placeholder:text-odoo-text-light outline-none focus:border-odoo-focus";
-const labelClass = "mb-1 block text-[12px] font-medium text-odoo-text";
+  "nv-input w-full rounded-[4px] border border-odoo-border bg-odoo-surface px-2 py-1.5 text-[13px] text-odoo-text placeholder:text-odoo-text-light outline-none focus:border-odoo-focus";
+const labelClass = "nv-field__label mb-1 block text-[12px] font-medium text-odoo-text";
 
 type AccountantDialog = "create" | Accountant | null;
 
@@ -25,8 +29,12 @@ function errorMessage(error: unknown, fallback: string): string {
 
 /** Управление справочником бухгалтеров; удаление архивирует запись,
  *  чтобы сохранить исторические назначения в карточках лидов. */
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- the scroll region is intentionally keyboard-operable. */
 export function AccountantsPage() {
   const { data: accountants = [], isLoading, isError } = useAdminAccountants();
+  const { data: currentUser } = useMe();
+  const [uiView] = useUiView(currentUser?.id);
+  const newView = uiView === "new";
   const create = useCreateAccountant();
   const update = useUpdateAccountant();
   const remove = useDeleteAccountant();
@@ -37,102 +45,129 @@ export function AccountantsPage() {
   const [actionError, setActionError] = useState("");
 
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2>Бухгалтеры</h2>
-        <Button onClick={() => setDialog("create")}>Добавить бухгалтера</Button>
+    <section className="nv-admin-panel">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 nv-admin-panel__heading">
+        <div className="min-w-0">
+          <h2>Бухгалтеры</h2>
+          {newView && <p className="nv-admin-panel__subtitle">Справочник для новых назначений</p>}
+        </div>
+        <Button size="sm" onClick={() => setDialog("create")}>
+          {newView && <Plus aria-hidden="true" className="nv-admin-panel__button-icon" />}
+          Добавить бухгалтера
+        </Button>
       </div>
 
-      <p className="mb-3 text-[13px] text-odoo-text-muted">
+      <p className="mb-3 text-[13px] text-odoo-text-muted nv-admin-panel__note">
         Неактивные ФИО нельзя назначать в новых карточках. Удаление не меняет уже сохранённые лиды.
       </p>
 
       {actionError && (
-        <p role="alert" className="mb-3 text-sm text-odoo-danger">
+        <p role="alert" className="mb-3 text-sm text-odoo-danger nv-admin-panel__error">
           {actionError}
         </p>
       )}
       {isError && (
-        <p role="alert" className="mb-3 text-sm text-odoo-danger">
+        <p role="alert" className="mb-3 text-sm text-odoo-danger nv-admin-panel__error">
           Не удалось загрузить справочник бухгалтеров.
         </p>
       )}
 
-      <table className="w-full text-sm">
-        <thead className="bg-odoo-bg text-xs uppercase text-odoo-text-muted">
-          <tr>
-            <th className="w-12 p-2 text-left">№</th>
-            <th className="p-2 text-left">ФИО</th>
-            <th className="w-28 p-2 text-left">Статус</th>
-            <th className="w-48 p-2 text-left">Действия</th>
-          </tr>
-        </thead>
-        <tbody>
-          {isLoading && (
+      <div
+        className="nv-admin-table-scroll"
+        role="region"
+        aria-label="Справочник бухгалтеров"
+        tabIndex={0}
+        data-admin-table="accountants"
+      >
+        <NewViewTable className="w-full text-sm nv-admin-table nv-admin-table--accountants">
+          <thead className="bg-odoo-bg text-xs uppercase text-odoo-text-muted">
             <tr>
-              <td colSpan={4} className="p-4 text-center text-odoo-text-muted">
-                Загрузка бухгалтеров…
-              </td>
+              <th className="w-12 p-2 text-left">№</th>
+              <th className="p-2 text-left">ФИО</th>
+              <th className="w-28 p-2 text-left">Статус</th>
+              <th className="w-48 p-2 text-left">Действия</th>
             </tr>
-          )}
-          {!isLoading && accountants.length === 0 && (
-            <tr>
-              <td colSpan={4} className="p-4 text-center text-odoo-text-muted">
-                Справочник пуст
-              </td>
-            </tr>
-          )}
-          {accountants.map((accountant, index) => (
-            <tr
-              key={accountant.id}
-              className={`h-10 border-b border-odoo-border-light bg-odoo-surface hover:bg-odoo-bg ${accountant.is_active ? "" : "text-odoo-text-muted"}`}
-            >
-              <td className="p-2">{index + 1}</td>
-              <td className="p-2">{accountant.name}</td>
-              <td className="p-2">{accountant.is_active ? "Активен" : "Неактивен"}</td>
-              <td className="p-2">
-                <button
-                  type="button"
-                  className="mr-3 text-odoo-action hover:underline"
-                  onClick={() => {
-                    setActionError("");
-                    setDialog(accountant);
-                  }}
-                >
-                  Изменить
-                </button>
-                {accountant.is_active ? (
-                  <button
-                    type="button"
-                    className="text-odoo-danger hover:underline"
-                    onClick={() => {
-                      setActionError("");
-                      setPendingDelete(accountant);
-                    }}
-                  >
-                    Удалить
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={restore.isPending}
-                    className="text-odoo-action hover:underline disabled:opacity-50"
-                    onClick={() => {
-                      setActionError("");
-                      restore.mutate(accountant.id, {
-                        onError: (error) =>
-                          setActionError(errorMessage(error, "Не удалось восстановить бухгалтера")),
-                      });
-                    }}
-                  >
-                    Восстановить
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {isLoading && (
+              <tr>
+                <td colSpan={4} className="p-4 text-center text-odoo-text-muted">
+                  Загрузка бухгалтеров…
+                </td>
+              </tr>
+            )}
+            {!isLoading && accountants.length === 0 && (
+              <tr>
+                <td colSpan={4} className="p-4 text-center text-odoo-text-muted">
+                  Справочник пуст
+                </td>
+              </tr>
+            )}
+            {accountants.map((accountant, index) => (
+              <tr
+                key={accountant.id}
+                className={`h-10 border-b border-odoo-border-light bg-odoo-surface hover:bg-odoo-bg ${accountant.is_active ? "" : "text-odoo-text-muted nv-admin-table__row--muted"}`}
+              >
+                <td className="p-2 nv-admin-table__number">{index + 1}</td>
+                <td className="p-2 nv-admin-table__primary">{accountant.name}</td>
+                <td className="p-2">
+                  <NewViewBadge tone={accountant.is_active ? "success" : "neutral"}>
+                    {accountant.is_active ? "Активен" : "Неактивен"}
+                  </NewViewBadge>
+                </td>
+                <td className="p-2">
+                  <div className="nv-admin-actions">
+                    <button
+                      type="button"
+                      className="mr-3 text-odoo-action hover:underline nv-admin-action"
+                      onClick={() => {
+                        setActionError("");
+                        setDialog(accountant);
+                      }}
+                    >
+                      {newView && <Pencil aria-hidden="true" className="nv-admin-action__icon" />}
+                      Изменить
+                    </button>
+                    {accountant.is_active ? (
+                      <button
+                        type="button"
+                        className="text-odoo-danger hover:underline nv-admin-action nv-admin-action--danger"
+                        onClick={() => {
+                          setActionError("");
+                          setPendingDelete(accountant);
+                        }}
+                      >
+                        {newView && <Trash2 aria-hidden="true" className="nv-admin-action__icon" />}
+                        Удалить
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={restore.isPending}
+                        className="text-odoo-action hover:underline disabled:opacity-50 nv-admin-action"
+                        onClick={() => {
+                          setActionError("");
+                          restore.mutate(accountant.id, {
+                            onError: (error) =>
+                              setActionError(
+                                errorMessage(error, "Не удалось восстановить бухгалтера"),
+                              ),
+                          });
+                        }}
+                      >
+                        {newView && (
+                          <RotateCcw aria-hidden="true" className="nv-admin-action__icon" />
+                        )}
+                        Восстановить
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </NewViewTable>
+      </div>
 
       {dialog && (
         <AccountantFormDialog
@@ -164,23 +199,32 @@ export function AccountantsPage() {
 
       {pendingDelete && (
         <Modal label="Удаление бухгалтера" onClose={() => setPendingDelete(null)}>
-          <h3 className="text-[15px] font-semibold text-odoo-text">Удалить бухгалтера?</h3>
-          <p className="mt-2 text-[13px] leading-relaxed text-odoo-text-muted">
+          <h3 className="text-[15px] font-semibold text-odoo-text nv-admin-dialog__title">
+            Удалить бухгалтера?
+          </h3>
+          <p className="mt-2 text-[13px] leading-relaxed text-odoo-text-muted nv-admin-dialog__copy">
             «{pendingDelete.name}» исчезнет из новых назначений, но останется в карточках, где уже
             выбран. Запись можно будет восстановить.
           </p>
           {remove.isError && (
-            <p role="alert" className="mt-3 text-[13px] text-odoo-danger">
+            <p role="alert" className="mt-3 text-[13px] text-odoo-danger nv-admin-form__error">
               {errorMessage(remove.error, "Не удалось удалить бухгалтера")}
             </p>
           )}
-          <div className="mt-4 flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setPendingDelete(null)}>
+          <div className="mt-4 flex justify-end gap-2 nv-admin-dialog__actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setPendingDelete(null)}
+            >
               Отмена
             </Button>
             <Button
               type="button"
+              size="sm"
               variant="danger"
+              state={remove.isPending ? "pending" : "idle"}
               disabled={remove.isPending}
               onClick={() =>
                 remove.mutate(pendingDelete.id, {
@@ -193,7 +237,7 @@ export function AccountantsPage() {
           </div>
         </Modal>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -227,12 +271,13 @@ function AccountantFormDialog({
       onClose={onClose}
     >
       <form
+        className="nv-admin-form"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        <h3 className="text-[15px] font-semibold text-odoo-text">
+        <h3 className="text-[15px] font-semibold text-odoo-text nv-admin-dialog__title">
           {accountant ? "Изменить ФИО" : "Новый бухгалтер"}
         </h3>
         <label className="mt-3 block">
@@ -248,15 +293,20 @@ function AccountantFormDialog({
           />
         </label>
         {error && (
-          <p role="alert" className="mt-3 text-[13px] text-odoo-danger">
+          <p role="alert" className="mt-3 text-[13px] text-odoo-danger nv-admin-form__error">
             {error}
           </p>
         )}
-        <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
+        <div className="mt-4 flex justify-end gap-2 nv-admin-dialog__actions">
+          <Button type="button" size="sm" variant="secondary" onClick={onClose}>
             Отмена
           </Button>
-          <Button type="submit" disabled={pending || !name.trim()}>
+          <Button
+            type="submit"
+            size="sm"
+            state={pending ? "pending" : "idle"}
+            disabled={pending || !name.trim()}
+          >
             {pending ? "Сохранение…" : accountant ? "Сохранить" : "Добавить"}
           </Button>
         </div>

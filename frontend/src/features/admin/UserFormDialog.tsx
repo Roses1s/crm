@@ -8,8 +8,8 @@ import type { Role, User } from "@/shared/types";
 import { Button } from "@/shared/ui/button";
 
 const inputCls =
-  "w-full rounded-[4px] border border-odoo-border bg-odoo-surface px-2 py-1.5 text-[13px] text-odoo-text placeholder:text-odoo-text-light outline-none transition-colors hover:border-odoo-border focus:border-odoo-focus";
-const labelCls = "mb-1 block text-[12px] font-medium text-odoo-text";
+  "nv-input w-full rounded-[4px] border border-odoo-border bg-odoo-surface px-2 py-1.5 text-[13px] text-odoo-text placeholder:text-odoo-text-light outline-none transition-colors hover:border-odoo-border focus:border-odoo-focus";
+const labelCls = "nv-field__label mb-1 block text-[12px] font-medium text-odoo-text";
 
 interface FormState {
   email: string;
@@ -97,13 +97,13 @@ export function UserFormDialog({ user, onClose }: { user?: User; onClose: () => 
   return (
     <Modal label="Карточка сотрудника" onClose={onClose}>
       <form
-        className="w-full"
+        className="w-full nv-admin-form"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <h3 className="text-[15px] font-semibold text-odoo-text">
+        <h3 className="text-[15px] font-semibold text-odoo-text nv-admin-dialog__title">
           {isEditing ? `Изменить пользователя` : "Новый пользователь"}
         </h3>
         {isEditing && (
@@ -178,7 +178,7 @@ export function UserFormDialog({ user, onClose }: { user?: User; onClose: () => 
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-3 text-[13px] text-odoo-danger">
+          <p role="alert" className="mt-3 text-[13px] text-odoo-danger nv-admin-form__error">
             {error}
           </p>
         )}
@@ -189,6 +189,8 @@ export function UserFormDialog({ user, onClose }: { user?: User; onClose: () => 
           </Button>
           <Button
             type="submit"
+            size="sm"
+            state={pending ? "pending" : "idle"}
             disabled={pending || nameIsEmail || !form.email || (!isEditing && !form.password)}
           >
             {pending ? "Сохранение…" : isEditing ? "Сохранить" : "Создать"}
