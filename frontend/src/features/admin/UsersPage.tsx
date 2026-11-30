@@ -26,7 +26,7 @@ function fullName(user: { first_name?: string; last_name?: string }): string {
  */
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- the scroll region is intentionally keyboard-operable. */
 export function UsersPage() {
-  const { data: users = [] } = useUsers();
+  const { data: users = [], isLoading: usersLoading, isError: usersError } = useUsers();
   const { data: currentUser } = useMe();
   const [uiView] = useUiView(currentUser?.id);
   const newView = uiView === "new";
@@ -62,6 +62,16 @@ export function UsersPage() {
           {error}
         </p>
       )}
+      {newView && usersLoading && (
+        <p role="status" className="mb-3 text-sm text-odoo-text-muted nv-admin-panel__query-status">
+          Загрузка пользователей…
+        </p>
+      )}
+      {newView && usersError && (
+        <p role="alert" className="mb-3 text-sm text-odoo-danger nv-admin-panel__query-error">
+          Не удалось загрузить пользователей.
+        </p>
+      )}
 
       <div
         className="nv-admin-table-scroll"
@@ -82,6 +92,13 @@ export function UsersPage() {
             </tr>
           </thead>
           <tbody>
+            {newView && !usersLoading && !usersError && rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-4 text-center text-odoo-text-muted">
+                  Список пользователей пуст
+                </td>
+              </tr>
+            )}
             {rows.map((user, index) => (
               <tr
                 key={user.id}

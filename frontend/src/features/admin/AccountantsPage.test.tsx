@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -88,6 +88,60 @@ function startAccountantApi() {
 
 for (const view of UI_VIEWS) {
   describe(`Бухгалтеры — вид «${view}»`, () => {
+    it("показывает состояние загрузки до ответа настоящего HTTP-клиента", async () => {
+      let release!: () => void;
+      const pendingResponse = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      server = startFakeApi([
+        authRoute(),
+        {
+          path: "/admin/accountants",
+          response: async () => {
+            await pendingResponse;
+            return INITIAL_ACCOUNTANTS;
+          },
+        },
+      ]);
+      renderAdminPage(<AccountantsPage />, { view, route: "/admin/accountants" });
+
+      await expectUiView(view);
+      await waitFor(() => expect(server?.called("GET", "/admin/accountants")).toBe(true));
+      expect(screen.getByText("Загрузка бухгалтеров…")).toBeVisible();
+      expect(screen.queryByText("Справочник пуст")).not.toBeInTheDocument();
+
+      await act(async () => release());
+      expect(await screen.findByText("Пухова Елена Витальевна")).toBeVisible();
+      expect(screen.queryByText("Загрузка бухгалтеров…")).not.toBeInTheDocument();
+    });
+
+    it("не показывает пустой справочник после ошибки запроса", async () => {
+      server = startFakeApi([
+        authRoute(),
+        {
+          path: "/admin/accountants",
+          status: 503,
+          response: { detail: "Сервис справочника временно недоступен" },
+        },
+      ]);
+      renderAdminPage(<AccountantsPage />, { view, route: "/admin/accountants" });
+
+      await expectUiView(view);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Не удалось загрузить справочник бухгалтеров.",
+      );
+      expect(screen.queryByText("Справочник пуст")).not.toBeInTheDocument();
+    });
+
+    it("показывает пустой справочник после успешного пустого ответа", async () => {
+      server = startFakeApi([authRoute(), { path: "/admin/accountants", response: [] }]);
+      renderAdminPage(<AccountantsPage />, { view, route: "/admin/accountants" });
+
+      await expectUiView(view);
+      expect(await screen.findByText("Справочник пуст")).toBeVisible();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
     it("добавляет бухгалтера, нормализуя пробелы, и редактирует его ФИО", async () => {
       startAccountantApi();
       const user = userEvent.setup();

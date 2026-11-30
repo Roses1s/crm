@@ -27,6 +27,16 @@ const USERS = [
 ];
 const UI_VIEWS: readonly UiView[] = ["old", "new"];
 
+type Deferred = { promise: Promise<void>; resolve: () => void };
+
+function deferred(): Deferred {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 let server: FakeServer | undefined;
 afterEach(() => {
   server?.restore();
@@ -41,7 +51,7 @@ async function expectUiView(view: UiView) {
 
 function startUsersApi(extra: Parameters<typeof startFakeApi>[0] = [], initialUsers = USERS) {
   let users = initialUsers.map((user) => ({ ...user }));
-  server = startFakeApi([authRoute(), { path: "/admin/users", response: () => users }, ...extra]);
+  server = startFakeApi([authRoute(), ...extra, { path: "/admin/users", response: () => users }]);
   return {
     get users() {
       return users;
@@ -54,6 +64,70 @@ function startUsersApi(extra: Parameters<typeof startFakeApi>[0] = [], initialUs
 
 for (const view of UI_VIEWS) {
   describe(`Пользователи — вид «${view}»`, () => {
+    it("показывает задержанный ответ, не выдавая загрузку за пустой список", async () => {
+      const response = deferred();
+      startUsersApi([
+        {
+          path: "/admin/users",
+          response: async () => {
+            await response.promise;
+            return USERS;
+          },
+        },
+      ]);
+      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+
+      await expectUiView(view);
+      await waitFor(() => expect(server?.called("GET", "/admin/users")).toBe(true));
+      if (view === "new") {
+        expect(await screen.findByRole("status")).toHaveTextContent("Загрузка пользователей…");
+      } else {
+        expect(screen.queryByText("Загрузка пользователей…")).not.toBeInTheDocument();
+      }
+      expect(screen.queryByText("Список пользователей пуст")).not.toBeInTheDocument();
+
+      await act(async () => response.resolve());
+      expect(await screen.findByText("manager@example.com")).toBeVisible();
+      expect(screen.queryByText("Загрузка пользователей…")).not.toBeInTheDocument();
+    });
+
+    it("отличает ошибку списка от успешно полученного пустого списка", async () => {
+      startUsersApi([
+        {
+          path: "/admin/users",
+          status: 503,
+          response: { detail: "Сервис пользователей временно недоступен" },
+        },
+      ]);
+      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+
+      await expectUiView(view);
+      await waitFor(() => expect(server?.called("GET", "/admin/users")).toBe(true));
+      if (view === "new") {
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "Не удалось загрузить пользователей.",
+        );
+        expect(screen.queryByText("Список пользователей пуст")).not.toBeInTheDocument();
+      } else {
+        expect(screen.queryByText("Не удалось загрузить пользователей.")).not.toBeInTheDocument();
+        expect(screen.queryByText("Список пользователей пуст")).not.toBeInTheDocument();
+      }
+    });
+
+    it("показывает пустое состояние только после успешного пустого ответа", async () => {
+      startUsersApi([], []);
+      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+
+      await expectUiView(view);
+      if (view === "new") {
+        expect(await screen.findByText("Список пользователей пуст")).toBeVisible();
+      } else {
+        await waitFor(() => expect(server?.called("GET", "/admin/users")).toBe(true));
+        expect(screen.queryByText("Список пользователей пуст")).not.toBeInTheDocument();
+      }
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
     it("создаёт пользователя с точным payload через настоящий хук и HTTP-клиент", async () => {
       let users = USERS.map((user) => ({ ...user }));
       server = startFakeApi([

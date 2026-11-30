@@ -96,7 +96,7 @@ export function AccountantsPage() {
                 </td>
               </tr>
             )}
-            {!isLoading && accountants.length === 0 && (
+            {!isLoading && !isError && accountants.length === 0 && (
               <tr>
                 <td colSpan={4} className="p-4 text-center text-odoo-text-muted">
                   Справочник пуст
