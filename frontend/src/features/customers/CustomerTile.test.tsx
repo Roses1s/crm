@@ -76,4 +76,30 @@ describe("Плитка клиента", () => {
     expect(screen.getByText("Отказ СБ")).toBeInTheDocument();
     expect(screen.getByRole("link")).toHaveAttribute("href", "/crm/leads/3");
   });
+
+  it("в новом виде can_open=false закрывает ссылку и любые детали даже при заполненных полях ответа", () => {
+    const { container } = renderWithProviders(
+      <CustomerTile
+        newView
+        customer={{
+          ...MASKED_CUSTOMER,
+          is_archived: true,
+          loss_reason_name: "СЕКРЕТНАЯ ПРИЧИНА",
+          logist_contact: "СЕКРЕТНЫЙ КОНТАКТ",
+          logist_phone: "+7 900 000-00-00",
+          logist_email: "secret@example.test",
+          priority: 3,
+          stage_name: "СЕКРЕТНЫЙ ЭТАП",
+          tags: [{ id: 91, name: "СЕКРЕТНЫЙ ТЕГ", color: "#1e8449" }],
+        }}
+      />,
+    );
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Доступ к карточке закрыт")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("СЕКРЕТНАЯ");
+    expect(container.textContent).not.toContain("СЕКРЕТНЫЙ");
+    expect(container.textContent).not.toContain("secret@example.test");
+    expect(container.innerHTML).not.toContain("+7 900 000-00-00");
+  });
 });

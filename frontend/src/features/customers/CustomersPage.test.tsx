@@ -61,8 +61,64 @@ describe("Страница клиентов", () => {
     const { container } = renderWithProviders(<CustomersPage />, { route: "/customers" });
 
     expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
+    expect(document.documentElement).toHaveAttribute("data-ui", "new");
     expect(screen.queryByRole("button", { name: "Новый" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Новый" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Плитки" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("оставляет старый вид и плиточную разметку по умолчанию без переключателя", () => {
+    useCustomersMock.mockReturnValue({
+      data: { items: [customer(1, { name: "ООО Север" })], total: 1, limit: 60 },
+      isLoading: false,
+      hasNextPage: false,
+    });
+    const { container } = renderWithProviders(<CustomersPage />);
+
+    expect(document.documentElement).toHaveAttribute("data-ui", "old");
+    expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
+    expect(screen.getByRole("link", { name: /ООО Север/ })).toHaveAttribute("href", "/crm/leads/1");
+    expect(screen.queryByRole("group", { name: "Представление клиентов" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Показывать клиентов" })).toBeInTheDocument();
+  });
+
+  it("в новом виде меняет только раскладку, сохраняя отбор и предпочтение пользователя", async () => {
+    localStorage.setItem("crm.ui.1.v1", "new");
+    const open = customer(1, { name: "ООО Север" });
+    const masked = customer(2, {
+      name: "ООО Юг",
+      can_open: false,
+      logist_contact: null,
+      logist_phone: null,
+      logist_email: null,
+      priority: null,
+      stage_name: null,
+    });
+    useCustomersMock.mockReturnValue({
+      data: { items: [open, masked], total: 2, limit: 60 },
+      isLoading: false,
+      hasNextPage: false,
+    });
+    const user = userEvent.setup();
+
+    renderWithProviders(<CustomersPage />, { route: "/customers?search=Север&view=active" });
+
+    expect(document.documentElement).toHaveAttribute("data-ui", "new");
+    expect(screen.getByRole("button", { name: "Плитки" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Активные" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("combobox", { name: "Показывать клиентов" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Таблица" }));
+
+    expect(localStorage.getItem("crm.customers.layout.1.v1")).toBe("table");
+    expect(screen.getByRole("button", { name: "Таблица" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("region", { name: "Таблица клиентов" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ООО Север" })).toHaveAttribute("href", "/crm/leads/1");
+    expect(screen.queryByRole("link", { name: "ООО Юг" })).not.toBeInTheDocument();
+    expect(useCustomersMock).toHaveBeenLastCalledWith("Север", false);
   });
 
   it("показывает найденных клиентов, поиск и ограничивает доступ к чужой карточке", () => {

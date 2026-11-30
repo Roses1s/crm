@@ -96,11 +96,12 @@
 ## Тесты
 
 - бэкенд (pytest): **227** тест-функций
-- фронтенд (vitest): **474** тестов
+- фронтенд (vitest): **485** тестов
 - сценарные (подменяется только сеть, остальное настоящее):
   - `frontend/src/features/auth/login-flow.test.tsx`
   - `frontend/src/features/crm/kanban-flow.test.tsx`
   - `frontend/src/features/crm/lead-form-flow.test.tsx`
+  - `frontend/src/features/customers/customers-flow.test.tsx`
   - `frontend/src/features/shipments/shipments-flow.test.tsx`
 
 Считаются объявления в коде; при параметризации фактических прогонов больше.
