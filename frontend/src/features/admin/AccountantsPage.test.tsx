@@ -1,15 +1,21 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { AccountantsPage } from "./AccountantsPage";
+import { api } from "@/shared/api/client";
+import { uiViewStorageKey, type UiView } from "@/shared/lib/ui-view";
+import { authRoute, renderAdminPage, ADMIN_TEST_USER } from "@/test/admin";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
-import { renderWithProviders } from "@/test/utils";
 
 const INITIAL_ACCOUNTANTS = [
   { id: 1, name: "Пухова Елена Витальевна", is_active: true },
   { id: 2, name: "Архивный бухгалтер", is_active: false },
 ];
+const HISTORICAL_ASSIGNMENT = { accountant_name: "Пухова Елена Витальевна" };
+const assignmentSchema = z.object({ accountant_name: z.string().nullable() });
+const UI_VIEWS: readonly UiView[] = ["old", "new"];
 
 let server: FakeServer | undefined;
 afterEach(() => {
@@ -17,10 +23,20 @@ afterEach(() => {
   server = undefined;
 });
 
+async function expectUiView(view: UiView) {
+  await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", view));
+  expect(window.localStorage.getItem(uiViewStorageKey(ADMIN_TEST_USER.id))).toBe(view);
+}
+
 function startAccountantApi() {
   let accountants = INITIAL_ACCOUNTANTS.map((accountant) => ({ ...accountant }));
   server = startFakeApi([
+    authRoute(),
     { path: "/admin/accountants", response: () => accountants },
+    {
+      path: "/crm/leads/99",
+      response: () => HISTORICAL_ASSIGNMENT,
+    },
     {
       method: "POST",
       path: "/admin/accountants/1/restore",
@@ -60,6 +76,7 @@ function startAccountantApi() {
       method: "DELETE",
       path: "/admin/accountants/1",
       response: () => {
+        // Архивирование меняет только доступность записи, не сохранённые лиды.
         accountants = accountants.map((accountant) =>
           accountant.id === 1 ? { ...accountant, is_active: false } : accountant,
         );
@@ -69,59 +86,83 @@ function startAccountantApi() {
   ]);
 }
 
-it("добавляет бухгалтера, нормализуя пробелы, и редактирует его ФИО", async () => {
-  startAccountantApi();
-  const user = userEvent.setup();
-  renderWithProviders(<AccountantsPage />);
+for (const view of UI_VIEWS) {
+  describe(`Бухгалтеры — вид «${view}»`, () => {
+    it("добавляет бухгалтера, нормализуя пробелы, и редактирует его ФИО", async () => {
+      startAccountantApi();
+      const user = userEvent.setup();
+      renderAdminPage(<AccountantsPage />, { view, route: "/admin/accountants" });
 
-  await screen.findByText("Пухова Елена Витальевна");
-  await user.click(screen.getByRole("button", { name: "Добавить бухгалтера" }));
-  const addDialog = screen.getByRole("dialog", { name: "Добавление бухгалтера" });
-  await user.type(within(addDialog).getByLabelText("ФИО"), "  Марина    Юрьевна  ");
-  await user.click(within(addDialog).getByRole("button", { name: "Добавить" }));
+      await expectUiView(view);
+      await screen.findByText("Пухова Елена Витальевна");
+      await user.click(screen.getByRole("button", { name: "Добавить бухгалтера" }));
+      const addDialog = screen.getByRole("dialog", { name: "Добавление бухгалтера" });
+      await user.type(within(addDialog).getByLabelText("ФИО"), "  Марина    Юрьевна  ");
+      await user.click(within(addDialog).getByRole("button", { name: "Добавить" }));
 
-  await waitFor(() => expect(server?.called("POST", "/admin/accountants")).toBe(true));
-  const createCall = server?.calls.find(
-    (call) => call.method === "POST" && call.url.endsWith("/admin/accountants"),
-  );
-  expect(createCall?.body).toEqual({ name: "Марина Юрьевна" });
-  expect(await screen.findByText("Марина Юрьевна")).toBeVisible();
+      await waitFor(() => expect(server?.called("POST", "/admin/accountants")).toBe(true));
+      const createCall = server?.calls.find(
+        (call) => call.method === "POST" && call.url.endsWith("/admin/accountants"),
+      );
+      expect(createCall?.body).toEqual({ name: "Марина Юрьевна" });
+      expect(await screen.findByText("Марина Юрьевна")).toBeVisible();
 
-  const row = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
-  await user.click(within(row).getByRole("button", { name: "Изменить" }));
-  const editDialog = screen.getByRole("dialog", { name: "Изменение ФИО бухгалтера" });
-  const nameInput = within(editDialog).getByLabelText("ФИО");
-  await user.clear(nameInput);
-  await user.type(nameInput, "Пухова Елена Николаевна");
-  await user.click(within(editDialog).getByRole("button", { name: "Сохранить" }));
+      const row = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
+      await user.click(within(row).getByRole("button", { name: "Изменить" }));
+      const editDialog = screen.getByRole("dialog", { name: "Изменение ФИО бухгалтера" });
+      const nameInput = within(editDialog).getByLabelText("ФИО");
+      await user.clear(nameInput);
+      await user.type(nameInput, "Пухова Елена Николаевна");
+      await user.click(within(editDialog).getByRole("button", { name: "Сохранить" }));
 
-  await waitFor(() => expect(server?.called("PATCH", "/admin/accountants/1")).toBe(true));
-  expect(await screen.findByText("Пухова Елена Николаевна")).toBeVisible();
-  const patchCall = server?.calls.find(
-    (call) => call.method === "PATCH" && call.url.endsWith("/admin/accountants/1"),
-  );
-  expect(patchCall?.body).toEqual({ name: "Пухова Елена Николаевна" });
-});
+      await waitFor(() => expect(server?.called("PATCH", "/admin/accountants/1")).toBe(true));
+      expect(await screen.findByText("Пухова Елена Николаевна")).toBeVisible();
+      const patchCall = server?.calls.find(
+        (call) => call.method === "PATCH" && call.url.endsWith("/admin/accountants/1"),
+      );
+      expect(patchCall?.body).toEqual({ name: "Пухова Елена Николаевна" });
+      expect(patchCall?.body).not.toHaveProperty("is_active");
+    });
 
-it("удаляет бухгалтера из активного справочника и позволяет восстановить его", async () => {
-  startAccountantApi();
-  const user = userEvent.setup();
-  renderWithProviders(<AccountantsPage />);
+    it("архивирует и восстанавливает, не меняя назначение в уже сохранённом лиде", async () => {
+      startAccountantApi();
+      const assignmentBefore = await api("/crm/leads/99", { schema: assignmentSchema });
+      expect(assignmentBefore).toEqual(HISTORICAL_ASSIGNMENT);
 
-  await screen.findByText("Пухова Елена Витальевна");
-  const row = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
-  await user.click(within(row).getByRole("button", { name: "Удалить" }));
+      const user = userEvent.setup();
+      renderAdminPage(<AccountantsPage />, { view, route: "/admin/accountants" });
+      await expectUiView(view);
+      await screen.findByText("Пухова Елена Витальевна");
+      const row = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
 
-  const dialog = screen.getByRole("dialog", { name: "Удаление бухгалтера" });
-  expect(within(dialog).getByText(/останется в карточках/)).toBeVisible();
-  await user.click(within(dialog).getByRole("button", { name: "Удалить" }));
+      await user.click(within(row).getByRole("button", { name: "Удалить" }));
+      const dialog = screen.getByRole("dialog", { name: "Удаление бухгалтера" });
+      expect(within(dialog).getByText(/останется в карточках/)).toBeVisible();
+      await user.click(within(dialog).getByRole("button", { name: "Отмена" }));
+      expect(server?.called("DELETE", "/admin/accountants/1")).toBe(false);
 
-  await waitFor(() => expect(server?.called("DELETE", "/admin/accountants/1")).toBe(true));
-  const archivedRow = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
-  expect(within(archivedRow).getByText("Неактивен")).toBeVisible();
-  await user.click(within(archivedRow).getByRole("button", { name: "Восстановить" }));
+      const activeRow = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
+      await user.click(within(activeRow).getByRole("button", { name: "Удалить" }));
+      const confirmDialog = screen.getByRole("dialog", { name: "Удаление бухгалтера" });
+      expect(within(confirmDialog).getByText(/исчезнет из новых назначений/)).toBeVisible();
+      expect(within(confirmDialog).getByText(/останется в карточках/)).toBeVisible();
+      await user.click(within(confirmDialog).getByRole("button", { name: "Удалить" }));
 
-  await waitFor(() => expect(server?.called("POST", "/admin/accountants/1/restore")).toBe(true));
-  const restoredRow = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
-  expect(within(restoredRow).getByText("Активен")).toBeVisible();
-});
+      await waitFor(() => expect(server?.called("DELETE", "/admin/accountants/1")).toBe(true));
+      const archivedRow = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
+      expect(within(archivedRow).getByText("Неактивен")).toBeVisible();
+      await user.click(within(archivedRow).getByRole("button", { name: "Восстановить" }));
+
+      await waitFor(() =>
+        expect(server?.called("POST", "/admin/accountants/1/restore")).toBe(true),
+      );
+      const restoredRow = screen.getByText("Пухова Елена Витальевна").closest("tr")!;
+      expect(within(restoredRow).getByText("Активен")).toBeVisible();
+      const assignmentAfter = await api("/crm/leads/99", { schema: assignmentSchema });
+      expect(assignmentAfter).toEqual(assignmentBefore);
+      expect(
+        server?.calls.some((call) => call.method !== "GET" && call.url.includes("/crm/leads/99")),
+      ).toBe(false);
+    });
+  });
+}

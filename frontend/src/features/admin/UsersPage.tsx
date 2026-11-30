@@ -57,7 +57,11 @@ export function UsersPage() {
         </Button>
       </div>
 
-      {error && <p className="mb-3 text-sm text-odoo-danger nv-admin-panel__error">{error}</p>}
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-odoo-danger nv-admin-panel__error">
+          {error}
+        </p>
+      )}
 
       <div
         className="nv-admin-table-scroll"
