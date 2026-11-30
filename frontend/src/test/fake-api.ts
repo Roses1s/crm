@@ -67,6 +67,7 @@ export function startFakeApi(routes: FakeRoute[]): FakeServer {
       typeof route.response === "function"
         ? await (route.response as (requestBody: unknown) => unknown | Promise<unknown>)(body)
         : route.response;
+    if (payload instanceof Response) return payload;
 
     const status = route.status ?? (payload === null ? 204 : 200);
     return status === 204 ? new Response(null, { status }) : jsonResponse(payload, status);
