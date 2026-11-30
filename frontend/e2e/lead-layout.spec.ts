@@ -414,6 +414,7 @@ test("быстрое создание заявки: границы, доступ
 
   const newThemeSurfaces: string[] = [];
   for (const theme of ["light", "dark"] as const) {
+    await page.setViewportSize({ width: 1280, height: 720 });
     await setTheme(page, theme);
     await page.getByRole("button", { name: "Создать заявку" }).click();
     const dialog = page.getByRole("dialog", { name: "Новая заявка" });
