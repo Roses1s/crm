@@ -446,8 +446,10 @@ html[data-ui="new"] .crm-customers-table__lock {
   color: var(--nv-ink-3);
 }
 
-html[data-ui="new"] .crm-customers-table__inn,
-html[data-ui="new"] .crm-customers-table__stage {
+/* Уточняем целевые ячейки: базовые правила td у таблицы не должны
+   перекрывать вторичный цвет ИНН и этапа в итоговом CSS-каскаде. */
+html[data-ui="new"] .crm-customers-table td.crm-customers-table__inn,
+html[data-ui="new"] .crm-customers-table td.crm-customers-table__stage {
   color: var(--nv-ink-2);
   white-space: nowrap;
 }

@@ -174,6 +174,8 @@ async function customerStyleGeometry(page: Page, layout: CustomerLayout) {
       const surfaceColor = getComputedStyle(probe).backgroundColor;
       probe.style.border = "1px solid var(--nv-line)";
       const lineColor = getComputedStyle(probe).borderTopColor;
+      probe.style.color = "var(--nv-ink-2)";
+      const expectedSecondaryTextColor = getComputedStyle(probe).color;
       const radius = getComputedStyle(document.documentElement).getPropertyValue("--nv-r-2").trim();
       probe.remove();
 
@@ -222,6 +224,8 @@ async function customerStyleGeometry(page: Page, layout: CustomerLayout) {
 
       const wrapper = root.querySelector<HTMLElement>(".crm-customers-table-wrap")!;
       const table = root.querySelector<HTMLElement>(".crm-customers-table")!;
+      const innCell = root.querySelector<HTMLElement>(".crm-customers-table__inn")!;
+      const stageCell = root.querySelector<HTMLElement>(".crm-customers-table__stage")!;
       const wrapperStyle = getComputedStyle(wrapper);
       return {
         page: {
@@ -251,6 +255,9 @@ async function customerStyleGeometry(page: Page, layout: CustomerLayout) {
           scrollWidth: wrapper.scrollWidth,
           minWidth: getComputedStyle(table).minWidth,
           tabIndex: wrapper.tabIndex,
+          innColor: getComputedStyle(innCell).color,
+          stageColor: getComputedStyle(stageCell).color,
+          expectedSecondaryTextColor,
         },
       };
     },
@@ -363,6 +370,8 @@ test("клиенты: начальный legacy, новый вид и плитк
             expect(geometry.table!.overflowX).toBe("auto");
             expect(geometry.table!.minWidth).toBe("1100px");
             expect(geometry.table!.tabIndex).toBe(0);
+            expect(geometry.table!.innColor).toBe(geometry.table!.expectedSecondaryTextColor);
+            expect(geometry.table!.stageColor).toBe(geometry.table!.expectedSecondaryTextColor);
             expect(geometry.longTitle).toMatchObject({
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -781,4 +790,57 @@ test("клиенты: вторая серверная страница и фил
   expect(new URL(page.url()).searchParams.has("view")).toBe(false);
   await expect(page.getByText("Тестовый клиент 101", { exact: false })).toHaveCount(0);
   await expect(page.getByText("1-60 / 161")).toBeVisible();
+});
+
+test("клиенты: таблица прокручивается клавиатурой внутри региона без сдвига страницы", async ({
+  page,
+}) => {
+  await signIn(page, ADMIN);
+  await setUiView(page, "new");
+  await page.setViewportSize({ width: 390, height: 720 });
+
+  const request = waitForCustomerResponse(page, {
+    page: "1",
+    page_size: "60",
+    search: MATRIX_SEARCH,
+    archived: null,
+  });
+  await page.goto(`/customers?search=${encodeURIComponent(MATRIX_SEARCH)}`);
+  expect((await readCustomerPage(await request)).count).toBe(2);
+  await setLayout(page, "table");
+
+  const tableButton = page
+    .getByRole("group", { name: "Представление клиентов" })
+    .getByRole("button", { name: "Таблица" });
+  await tableButton.click();
+  await expect(tableButton).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Все", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Активные", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Проигранные", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+
+  const tableRegion = page.getByRole("region", { name: "Таблица клиентов" });
+  await expect(tableRegion).toBeFocused();
+  await expect(tableRegion).toHaveCSS("outline-style", "solid");
+  await expect(tableRegion).toHaveCSS("outline-width", "2px");
+  const initialGeometry = await tableRegion.evaluate((element) => ({
+    scrollLeft: element.scrollLeft,
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }));
+  expect(initialGeometry.scrollLeft).toBe(0);
+  expect(initialGeometry.scrollWidth).toBeGreaterThan(initialGeometry.clientWidth);
+
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => tableRegion.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  const afterRight = await tableRegion.evaluate((element) => element.scrollLeft);
+  await page.keyboard.press("ArrowLeft");
+  await expect
+    .poll(() => tableRegion.evaluate((element) => element.scrollLeft))
+    .toBeLessThan(afterRight);
+  await expectPageWidth(page, 390);
 });
