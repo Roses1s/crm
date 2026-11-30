@@ -429,7 +429,8 @@ async function expectAdminColors(
 
   expect(measured.panelBackground).toBe(palette.background);
   expect(measured.panelBorder).toBe(palette.line);
-  expect(measured.panelRadius).toBe("14px");
+  const viewportWidth = await page.evaluate(() => window.innerWidth);
+  expect(measured.panelRadius).toBe(viewportWidth <= 680 ? "12px" : "14px");
   expect(measured.headingColor).toBe(palette.heading);
   expect(measured.tableHeaderBackground).toBe(palette.tableHeader);
   expect(measured.buttonBackgroundImage).toContain("linear-gradient");
