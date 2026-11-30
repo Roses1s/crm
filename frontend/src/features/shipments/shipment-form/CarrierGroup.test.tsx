@@ -46,7 +46,7 @@ const EMPTY: Values = {
   carrierSigner: "",
 };
 
-function renderGroup(values: Partial<Values> = {}) {
+function renderGroup(values: Partial<Values> = {}, newView = false) {
   const handlers = {
     onCarrierNameChange: vi.fn(),
     onCarrierInnChange: vi.fn(),
@@ -60,7 +60,7 @@ function renderGroup(values: Partial<Values> = {}) {
     onDriverPassportChange: vi.fn(),
     onCarrierSignerChange: vi.fn(),
   };
-  const view = render(<CarrierGroup {...EMPTY} {...values} {...handlers} />);
+  const view = render(<CarrierGroup {...EMPTY} {...values} {...handlers} newView={newView} />);
   return { ...view, handlers };
 }
 
@@ -167,10 +167,16 @@ const FIELDS: {
 ];
 
 describe("CarrierGroup", () => {
-  it("каждое поле отдаёт значение только своему обработчику", async () => {
+  it.each([
+    { name: "legacy", newView: false },
+    { name: "new", newView: true },
+  ])("$name: каждое поле отдаёт значение только своему обработчику", async ({ newView }) => {
     const user = userEvent.setup();
     // «Номер прицепа» есть на форме только с включённым прицепом.
-    const { handlers } = renderGroup({ hasTrailer: true });
+    const { handlers } = renderGroup({ hasTrailer: true }, newView);
+    if (newView) {
+      await user.click(screen.getByRole("button", { name: "Водитель и подписант" }));
+    }
 
     for (const field of FIELDS) {
       for (const handler of Object.values(handlers)) handler.mockClear();
@@ -205,6 +211,54 @@ describe("CarrierGroup", () => {
 
     const rendered = [...container.querySelectorAll("input")].map((element) => element.id);
     expect(rendered).toEqual(FIELDS.map((field) => field.id));
+  });
+
+  it("в новом виде блок водителя и подписанта раскрывается без потери controlled-значений", async () => {
+    const user = userEvent.setup();
+    const { handlers } = renderGroup(
+      {
+        driverName: "Сидоров Сидор",
+        driverPhone: "+7 900 111-22-33",
+        driverPassport: "4509 123456",
+        carrierSigner: "Директор Петров",
+      },
+      true,
+    );
+    const toggle = screen.getByRole("button", { name: "Водитель и подписант" });
+    const details = document.getElementById("ship-carrier-driver-fields");
+    const driverName = screen.getByLabelText("ФИО водителя");
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", "ship-carrier-driver-fields");
+    expect(details).toHaveAttribute("hidden");
+    expect(driverName).not.toBeVisible();
+    expect(driverName).toHaveValue("Сидоров Сидор");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(details).not.toHaveAttribute("hidden");
+    expect(driverName).toBeVisible();
+    expect(driverName).toHaveValue("Сидоров Сидор");
+    expect(screen.getByLabelText("Телефон водителя")).toHaveValue("+7 900 111-22-33");
+    expect(screen.getByLabelText("Паспорт водителя")).toHaveValue("4509 123456");
+    expect(screen.getByLabelText("Кто подписывает")).toHaveValue("Директор Петров");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(driverName).toHaveValue("Сидоров Сидор");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(driverName).toBeVisible();
+    expect(driverName).toHaveValue("Сидоров Сидор");
+    expect(Object.values(handlers).every((handler) => !handler.mock.calls.length)).toBe(true);
+  });
+
+  it("legacy keeps driver and signer fields visible without a disclosure", () => {
+    renderGroup({ driverName: "Сидоров Сидор" });
+
+    expect(screen.queryByRole("button", { name: "Водитель и подписант" })).toBeNull();
+    expect(screen.getByLabelText("ФИО водителя")).toBeVisible();
+    expect(screen.getByLabelText("ФИО водителя")).toHaveValue("Сидоров Сидор");
   });
 
   it("подсказки и свойства полей сохранены", () => {

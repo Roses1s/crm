@@ -466,10 +466,12 @@ export function FormTitle({
  *  строки можно центрировать по вертикали. */
 export function InnerGroup({
   title,
+  titleAction,
   children,
   verticalAlign = "start",
 }: {
   title?: string;
+  titleAction?: ReactNode;
   children: ReactNode;
   verticalAlign?: "start" | "center";
 }) {
@@ -477,11 +479,19 @@ export function InnerGroup({
 
   return (
     <div className="mb-[var(--odoo-form-section-gap)]">
-      {title && (
-        <h3 className="mb-3 border-b border-odoo-border pb-1.5 text-[12px] font-bold uppercase leading-[16px] tracking-[0.02em] text-odoo-text">
-          {title}
-        </h3>
-      )}
+      {title &&
+        (titleAction ? (
+          <div className="crm-form-inner-group__header">
+            <h3 className="text-[12px] font-bold uppercase leading-[16px] tracking-[0.02em] text-odoo-text">
+              {title}
+            </h3>
+            {titleAction}
+          </div>
+        ) : (
+          <h3 className="mb-3 border-b border-odoo-border pb-1.5 text-[12px] font-bold uppercase leading-[16px] tracking-[0.02em] text-odoo-text">
+            {title}
+          </h3>
+        ))}
       <div
         className={`grid ${itemAlignment} gap-x-3 gap-y-[var(--odoo-form-field-gap)]`}
         style={{ gridTemplateColumns: "140px minmax(0, 1fr)" }}

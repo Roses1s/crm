@@ -94,6 +94,11 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-ui");
 });
 
+const VIEW_VARIANTS = [
+  { name: "legacy", storageValue: null, expectedUi: "old" },
+  { name: "new", storageValue: "new", expectedUi: "new" },
+] as const;
+
 function commonRoutes(shipment: unknown = SHIPMENT, currentUser: unknown = ME) {
   return [
     { path: "/auth/me", response: currentUser },
@@ -193,33 +198,44 @@ it("маржа на вкладке «Позиции заказа» считае�
   );
 });
 
-it("сохраняет изменённую заявку перед переходом по внутренней ссылке", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([
-    ...commonRoutes(),
-    {
-      method: "PATCH",
-      path: "/shipments/101",
-      response: (body: unknown) => ({ ...SHIPMENT, ...(body as object) }),
-    },
-  ]);
+it.each(VIEW_VARIANTS)(
+  "$name: сохраняет изменённую заявку перед переходом по внутренней ссылке",
+  async ({ storageValue, expectedUi }) => {
+    if (storageValue) localStorage.setItem("crm.ui.1.v1", storageValue);
+    setAccessToken("токен");
+    server = startFakeApi([
+      ...commonRoutes(),
+      {
+        method: "PATCH",
+        path: "/shipments/101",
+        response: (body: unknown) => ({ ...SHIPMENT, ...(body as object) }),
+      },
+    ]);
 
-  const user = userEvent.setup();
-  renderShipment();
+    const user = userEvent.setup();
+    renderShipment();
 
-  const createdAt = (await screen.findByLabelText("Дата создания")) as HTMLInputElement;
-  await waitFor(() => expect(createdAt.value).toBe("2026-01-15T09:30"));
-  await user.clear(createdAt);
-  await user.type(createdAt, "2025-12-01T00:00");
-  await user.click(screen.getByRole("link", { name: "Заявки" }));
+    const createdAt = (await screen.findByLabelText("Дата создания")) as HTMLInputElement;
+    await waitFor(() => expect(createdAt.value).toBe("2026-01-15T09:30"));
+    expect(document.documentElement).toHaveAttribute("data-ui", expectedUi);
+    await user.clear(createdAt);
+    await user.type(createdAt, "2025-12-01T00:00");
+    const shipmentsLink =
+      expectedUi === "new"
+        ? within(screen.getByRole("navigation", { name: "Основные разделы" })).getByRole("link", {
+            name: "Заявки",
+          })
+        : screen.getByRole("link", { name: "Заявки" });
+    await user.click(shipmentsLink);
 
-  expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
-  expect(screen.queryByText("Список заявок")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Сохранить и перейти" }));
+    expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+    expect(screen.queryByText("Список заявок")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Сохранить и перейти" }));
 
-  expect(await screen.findByText("Список заявок")).toBeVisible();
-  expect(server.called("PATCH", "/shipments/101")).toBe(true);
-});
+    expect(await screen.findByText("Список заявок")).toBeVisible();
+    expect(server.called("PATCH", "/shipments/101")).toBe(true);
+  },
+);
 
 it("оформляет общий диалог заявки CRM-вариантом в новом виде", async () => {
   localStorage.setItem("crm.ui.1.v1", "new");
@@ -446,69 +462,95 @@ it("правки блока «Информация о погрузке» ухо�
   });
 });
 
-it("правки блока «Сведения о перевозчике» уходят на сервер теми же полями", async () => {
-  setAccessToken("токен");
-  server = startFakeApi([
-    ...commonRoutes(),
-    {
-      method: "PATCH",
-      path: "/shipments/101",
-      response: (body: unknown) => ({ ...SHIPMENT, ...(body as object) }),
-    },
-  ]);
+it.each(VIEW_VARIANTS)(
+  "$name: правки блока «Сведения о перевозчике» уходят на сервер теми же полями",
+  async ({ name, storageValue, expectedUi }) => {
+    if (storageValue) localStorage.setItem("crm.ui.1.v1", storageValue);
+    setAccessToken("токен");
+    server = startFakeApi([
+      ...commonRoutes(),
+      {
+        method: "PATCH",
+        path: "/shipments/101",
+        response: (body: unknown) => ({ ...SHIPMENT, ...(body as object) }),
+      },
+    ]);
 
-  const user = userEvent.setup();
-  renderShipment();
+    const user = userEvent.setup();
+    renderShipment();
 
-  // Значения вписываем целиком (клик и вставка): по буквам контролируемое поле
-  // зовёт обработчик на каждый символ, а нам важны итоговые поля запроса.
-  const fill = async (label: string, value: string) => {
-    const input = screen.getByLabelText(label);
-    await user.click(input);
-    await user.paste(value);
-  };
+    // Значения вписываем целиком (клик и вставка): по буквам контролируемое поле
+    // зовёт обработчик на каждый символ, а нам важны итоговые поля запроса.
+    const fill = async (label: string, value: string) => {
+      const input = screen.getByLabelText(label);
+      await user.click(input);
+      await user.paste(value);
+    };
 
-  // «Номер прицепа» — единственное условное поле блока: без галочки его нет.
-  // Сначала дожидаемся самой формы (иначе проверка на отсутствие поля была бы
-  // пустой: пока данные грузятся, на экране ничего нет).
-  const trailerCheckbox = await screen.findByRole("checkbox", { name: "Есть прицеп" });
-  expect(screen.queryByLabelText("Номер прицепа")).toBeNull();
-  await user.click(trailerCheckbox);
-  expect(screen.getByLabelText("Номер прицепа")).toBeVisible();
+    // «Номер прицепа» — единственное условное поле блока: без галочки его нет.
+    // Сначала дожидаемся самой формы (иначе проверка на отсутствие поля была бы
+    // пустой: пока данные грузятся, на экране ничего нет).
+    const trailerCheckbox = await screen.findByRole("checkbox", { name: "Есть прицеп" });
+    expect(document.documentElement).toHaveAttribute("data-ui", expectedUi);
+    expect(screen.queryByLabelText("Номер прицепа")).toBeNull();
+    await user.click(trailerCheckbox);
+    expect(screen.getByLabelText("Номер прицепа")).toBeVisible();
 
-  await fill("Перевозчик", "ООО Транс");
-  await fill("ИНН перевозчика", "7701234567");
-  await fill("Контакт перевозчика", "Иванов, +7 900 000-00-00");
-  await fill("ТС (марка)", "Volvo FH");
-  await fill("Номер ТС", "А123ВС77");
-  await fill("Номер прицепа", "ЕК4567");
-  await fill("ФИО водителя", "Сидоров Сидор");
-  await fill("Телефон водителя", "+7 900 111-22-33");
-  await fill("Паспорт водителя", "4509 123456");
-  await fill("Кто подписывает", "Директор Петров");
+    const detailsToggle =
+      name === "new" ? screen.getByRole("button", { name: "Водитель и подписант" }) : null;
+    if (detailsToggle) {
+      expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+      await user.click(detailsToggle);
+      expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
+    }
 
-  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await fill("Перевозчик", "ООО Транс");
+    await fill("ИНН перевозчика", "7701234567");
+    await fill("Контакт перевозчика", "Иванов, +7 900 000-00-00");
+    await fill("ТС (марка)", "Volvo FH");
+    await fill("Номер ТС", "А123ВС77");
+    await fill("Номер прицепа", "ЕК4567");
+    await fill("ФИО водителя", "Сидоров Сидор");
+    await fill("Телефон водителя", "+7 900 111-22-33");
+    await fill("Паспорт водителя", "4509 123456");
+    await fill("Кто подписывает", "Директор Петров");
 
-  await waitFor(() => expect(server?.called("PATCH", "/shipments/101")).toBe(true));
-  // Берём последний запрос: до нажатия «Сохранить» могло сработать
-  // автосохранение с частью полей.
-  const patches = server.calls.filter(
-    (c) => c.method === "PATCH" && c.url.includes("/shipments/101"),
-  );
-  expect(patches[patches.length - 1]?.body).toMatchObject({
-    carrier_name: "ООО Транс",
-    carrier_inn: "7701234567",
-    carrier_contact: "Иванов, +7 900 000-00-00",
-    vehicle: "Volvo FH",
-    vehicle_number: "А123ВС77",
-    has_trailer: true,
-    trailer_number: "ЕК4567",
-    driver_name: "Сидоров Сидор",
-    driver_phone: "+7 900 111-22-33",
-    driver_passport: "4509 123456",
-    carrier_signer: "Директор Петров",
-  });
-});
+    if (detailsToggle) {
+      await user.click(detailsToggle);
+      expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+      const hiddenDriverName = screen.getByLabelText("ФИО водителя");
+      expect(hiddenDriverName).not.toBeVisible();
+      expect(hiddenDriverName).toHaveValue("Сидоров Сидор");
+      await user.click(detailsToggle);
+      expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
+      expect(hiddenDriverName).toBeVisible();
+      expect(hiddenDriverName).toHaveValue("Сидоров Сидор");
+      await user.click(detailsToggle);
+    }
+
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+
+    await waitFor(() => expect(server?.called("PATCH", "/shipments/101")).toBe(true));
+    // Берём последний запрос: до нажатия «Сохранить» могло сработать
+    // автосохранение с частью полей.
+    const patches = server.calls.filter(
+      (c) => c.method === "PATCH" && c.url.includes("/shipments/101"),
+    );
+    expect(patches[patches.length - 1]?.body).toMatchObject({
+      carrier_name: "ООО Транс",
+      carrier_inn: "7701234567",
+      carrier_contact: "Иванов, +7 900 000-00-00",
+      vehicle: "Volvo FH",
+      vehicle_number: "А123ВС77",
+      has_trailer: true,
+      trailer_number: "ЕК4567",
+      driver_name: "Сидоров Сидор",
+      driver_phone: "+7 900 111-22-33",
+      driver_passport: "4509 123456",
+      carrier_signer: "Директор Петров",
+    });
+  },
+);
 
 const LEAD_LUTIK = {
   id: 42,
@@ -778,6 +820,131 @@ it("в новом виде копия остаётся черновиком с �
     server.calls.some((call) => call.method === "POST" && call.url.includes("/shipments")),
   ).toBe(false);
 });
+
+it.each(VIEW_VARIANTS)(
+  "$name: смена статуса отправляет только настоящий запрос изменения этапа",
+  async ({ storageValue, expectedUi }) => {
+    if (storageValue) localStorage.setItem("crm.ui.1.v1", storageValue);
+    setAccessToken("токен");
+    let currentShipment = SHIPMENT;
+    const routes = commonRoutes().filter((route) => route.path !== "/shipments/101");
+    server = startFakeApi([
+      {
+        method: "PATCH",
+        path: "/shipments/101/status",
+        response: (body: unknown) => {
+          currentShipment = { ...SHIPMENT, status: (body as { status: string }).status };
+          return currentShipment;
+        },
+      },
+      { path: "/shipments/101", response: () => currentShipment },
+      ...routes,
+    ]);
+
+    const user = userEvent.setup();
+    renderShipment();
+
+    const newStage = await screen.findByRole("button", { name: "Машина загрузилась" });
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", expectedUi));
+    await user.click(newStage);
+
+    await waitFor(() => expect(server?.called("PATCH", "/shipments/101/status")).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Машина загрузилась" })).toHaveAttribute(
+        "aria-current",
+        "step",
+      ),
+    );
+    const patches = server.calls.filter((call) => call.method === "PATCH");
+    expect(patches).toHaveLength(1);
+    expect(patches[0]?.url).toContain("/shipments/101/status");
+    expect(patches[0]?.body).toEqual({ status: "loaded" });
+  },
+);
+
+it.each(VIEW_VARIANTS)(
+  "$name: неудачная загрузка исходной заявки оставляет копию безопасным черновиком",
+  async ({ storageValue, expectedUi }) => {
+    if (storageValue) localStorage.setItem("crm.ui.1.v1", storageValue);
+    setAccessToken("токен");
+    const routes = commonRoutes().filter((route) => route.path !== "/shipments/101");
+    server = startFakeApi([
+      {
+        path: "/shipments/101",
+        status: 503,
+        response: { detail: "Источник копии временно недоступен" },
+      },
+      ...routes,
+    ]);
+
+    renderShipment("/shipments/new?copy=101");
+
+    expect(
+      await screen.findByText("Не удалось загрузить исходную заявку для копирования."),
+    ).toBeVisible();
+    expect(document.documentElement).toHaveAttribute("data-ui", expectedUi);
+    expect(server?.called("GET", "/shipments/101")).toBe(true);
+    expect(writeCalls()).toEqual([]);
+  },
+);
+
+it.each(VIEW_VARIANTS)(
+  "$name: уход без сохранения не отправляет правки",
+  async ({ storageValue, expectedUi }) => {
+    if (storageValue) localStorage.setItem("crm.ui.1.v1", storageValue);
+    setAccessToken("токен");
+    server = startFakeApi(commonRoutes());
+
+    const user = userEvent.setup();
+    renderShipment();
+    const address = await screen.findByLabelText("Адрес погрузки");
+    expect(document.documentElement).toHaveAttribute("data-ui", expectedUi);
+    await user.type(address, "Черновой склад");
+    const shipmentsLink =
+      expectedUi === "new"
+        ? within(screen.getByRole("navigation", { name: "Основные разделы" })).getByRole("link", {
+            name: "Заявки",
+          })
+        : screen.getByRole("link", { name: "Заявки" });
+    await user.click(shipmentsLink);
+
+    expect(await screen.findByRole("dialog", { name: "Несохранённые изменения" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Уйти без сохранения" }));
+
+    expect(await screen.findByText("Список заявок")).toBeVisible();
+    expect(writeCalls()).toEqual([]);
+  },
+);
+
+it.each(VIEW_VARIANTS)(
+  "$name: остаться в диалоге сохраняет черновик на странице без запроса",
+  async ({ storageValue, expectedUi }) => {
+    if (storageValue) localStorage.setItem("crm.ui.1.v1", storageValue);
+    setAccessToken("токен");
+    server = startFakeApi(commonRoutes());
+
+    const user = userEvent.setup();
+    const { router } = renderShipment();
+    const address = await screen.findByLabelText("Адрес погрузки");
+    expect(document.documentElement).toHaveAttribute("data-ui", expectedUi);
+    await user.type(address, "Черновой склад");
+    const shipmentsLink =
+      expectedUi === "new"
+        ? within(screen.getByRole("navigation", { name: "Основные разделы" })).getByRole("link", {
+            name: "Заявки",
+          })
+        : screen.getByRole("link", { name: "Заявки" });
+    await user.click(shipmentsLink);
+
+    const dialog = await screen.findByRole("dialog", { name: "Несохранённые изменения" });
+    await user.click(within(dialog).getByRole("button", { name: "Остаться" }));
+
+    expect(screen.queryByRole("dialog", { name: "Несохранённые изменения" })).toBeNull();
+    expect(router.state.location.pathname).toBe("/shipments/101");
+    expect(address).toHaveValue("Черновой склад");
+    expect(writeCalls()).toEqual([]);
+  },
+);
 
 it("менеджер не видит действие безвозвратного удаления заявки", async () => {
   setAccessToken("токен");

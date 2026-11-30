@@ -6,6 +6,7 @@ const PASSWORD = "BrowserTest123!";
 const REFERENCE_WIDTHS = [1568, 1280, 1240, 900, 680, 390] as const;
 const REFERENCE_HEIGHTS = [720, 680] as const;
 const LEAD_ID = 161;
+type Theme = "light" | "dark";
 
 async function normalizeSqliteTimestamps(route: Route) {
   const response = await route.fetch();
@@ -119,6 +120,143 @@ async function openNewLead(page: Page) {
   });
 
   return rawLead;
+}
+
+async function expectResponsivePageWidth(page: Page, width: number) {
+  const dimensions = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth,
+    body: document.body.scrollWidth,
+  }));
+  expect(dimensions.viewport).toBe(width);
+  expect(dimensions.document, `document width at viewport ${width}`).toBeLessThanOrEqual(width + 1);
+  expect(dimensions.body, `body width at viewport ${width}`).toBeLessThanOrEqual(width + 1);
+}
+
+async function setTheme(page: Page, theme: Theme) {
+  const profileButton = page.getByRole("button", { name: "Меню профиля" });
+  await profileButton.click();
+  const menu = page.getByRole("menu");
+  const themeSwitch = menu.getByRole("switch", { name: "Тёмный режим" });
+  const checked = theme === "dark" ? "true" : "false";
+  if ((await themeSwitch.getAttribute("aria-checked")) !== checked) await themeSwitch.click();
+  await expect(themeSwitch).toHaveAttribute("aria-checked", checked);
+  if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
+  else await expect(page.locator("html")).not.toHaveClass(/dark/);
+  if (await menu.isVisible()) await profileButton.click();
+}
+
+async function expectDialogContentFits(dialog: Locator, width: number, height: number) {
+  const geometry = await dialog.evaluate((panel) => {
+    const rect = panel.getBoundingClientRect();
+    const backdropStyle = getComputedStyle(panel.parentElement!);
+    const panelStyle = getComputedStyle(panel);
+    const content = Array.from(
+      panel.querySelectorAll<HTMLElement>("label, input, button, [role='alert']"),
+    )
+      .filter((element) => !element.hidden)
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        return {
+          left: box.left,
+          top: box.top,
+          right: box.right,
+          bottom: box.bottom,
+          width: box.width,
+          height: box.height,
+        };
+      });
+    return {
+      panel: {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+        background: panelStyle.backgroundColor,
+        borderColor: panelStyle.borderTopColor,
+        borderWidth: panelStyle.borderTopWidth,
+        borderRadius: {
+          topLeft: panelStyle.borderTopLeftRadius,
+          topRight: panelStyle.borderTopRightRadius,
+          bottomLeft: panelStyle.borderBottomLeftRadius,
+          bottomRight: panelStyle.borderBottomRightRadius,
+        },
+        shadow: panelStyle.boxShadow,
+      },
+      backdrop: {
+        padding: backdropStyle.padding,
+        background: backdropStyle.backgroundColor,
+        filter: backdropStyle.backdropFilter,
+        alignment: backdropStyle.alignItems,
+      },
+      content,
+    };
+  });
+
+  expect(geometry.panel.left).toBeGreaterThanOrEqual(-0.5);
+  expect(geometry.panel.top).toBeGreaterThanOrEqual(-0.5);
+  expect(geometry.panel.right).toBeLessThanOrEqual(width + 0.5);
+  expect(geometry.panel.bottom).toBeLessThanOrEqual(height + 0.5);
+  expect(geometry.panel.width).toBeGreaterThan(0);
+  expect(geometry.panel.height).toBeGreaterThan(0);
+  for (const element of geometry.content) {
+    expect(element.width).toBeGreaterThan(0);
+    expect(element.height).toBeGreaterThan(0);
+    expect(element.left).toBeGreaterThanOrEqual(geometry.panel.left - 1);
+    expect(element.top).toBeGreaterThanOrEqual(geometry.panel.top - 1);
+    expect(element.right).toBeLessThanOrEqual(geometry.panel.right + 1);
+    expect(element.bottom).toBeLessThanOrEqual(geometry.panel.bottom + 1);
+  }
+  return geometry;
+}
+
+async function quickDialogThemeTokens(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.position = "fixed";
+    probe.style.visibility = "hidden";
+    document.body.append(probe);
+
+    probe.style.border = "1px solid var(--nv-line)";
+    const line = getComputedStyle(probe).borderTopColor;
+    probe.style.backgroundColor = "var(--nv-surface)";
+    const surface = getComputedStyle(probe).backgroundColor;
+    probe.style.backgroundColor = "var(--nv-surface-2)";
+    const surface2 = getComputedStyle(probe).backgroundColor;
+    probe.style.color = "var(--nv-ink)";
+    const ink = getComputedStyle(probe).color;
+    probe.style.color = "var(--nv-ink-2)";
+    const ink2 = getComputedStyle(probe).color;
+    probe.style.color = "var(--nv-danger)";
+    const danger = getComputedStyle(probe).color;
+    probe.style.borderRadius = "var(--nv-r-3)";
+    const radius3 = getComputedStyle(probe).borderTopLeftRadius;
+    probe.style.boxShadow = "var(--nv-shadow-lg)";
+    const shadow = getComputedStyle(probe).boxShadow;
+    probe.style.background = "color-mix(in srgb, var(--nv-ink) 42%, transparent)";
+    const overlay = getComputedStyle(probe).backgroundColor;
+    probe.style.background = "var(--nv-grad)";
+    const gradient = getComputedStyle(probe).backgroundImage;
+    probe.style.boxShadow = "var(--nv-shadow-accent)";
+    const accentShadow = getComputedStyle(probe).boxShadow;
+    probe.remove();
+
+    return {
+      line,
+      surface,
+      surface2,
+      ink,
+      ink2,
+      danger,
+      radius3,
+      shadow,
+      overlay,
+      gradient,
+      accentShadow,
+    };
+  });
 }
 
 async function resetScrollPositions(page: Page) {
@@ -253,48 +391,280 @@ test("меню скрытых этапов открывается, остаёт�
   await expect.poll(() => selectedStages).toEqual([105, initialStageId]);
 });
 
-test("быстрое создание заявки использует новый визуальный вариант без лишних запросов", async ({
+test("быстрое создание заявки: границы, доступность, ошибки и темы на контрольных размерах", async ({
   page,
 }) => {
+  test.setTimeout(120_000);
   await openNewLead(page);
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  const writes: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/api/v1/shipments") && request.method() !== "GET") {
-      writes.push(`${request.method()} ${request.url()}`);
+  const posts: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/shipments", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.fallback();
+      return;
     }
+    posts.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({
+      status: 422,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Браузерная проверка: сервер отказал" }),
+    });
   });
 
-  await page.getByRole("button", { name: "Создать заявку" }).click();
-  const dialog = page.getByRole("dialog", { name: "Новая заявка" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveClass(/nv-modal-panel--crm-new/);
-  await expect(dialog).toHaveClass(/crm-quick-shipment-modal/);
-  await expect(dialog.locator("xpath=..")).toHaveClass(/nv-modal-backdrop--crm-new/);
-  await expect(dialog.locator(".crm-quick-shipment--new")).toBeVisible();
-  await expect(dialog.locator(".crm-token-field--new")).toHaveCount(2);
-  await expect(dialog.getByRole("button", { name: "Отмена" })).toHaveAttribute(
-    "data-nv-variant",
-    "secondary",
-  );
-
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 720 });
+  const newThemeSurfaces: string[] = [];
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await page.getByRole("button", { name: "Создать заявку" }).click();
+    const dialog = page.getByRole("dialog", { name: "Новая заявка" });
     await expect(dialog).toBeVisible();
-    // scrollWidth округляется до целого; как в проверке геометрии карточки,
-    // допускаем 1 px, но сам диалог обязан оставаться внутри viewport.
-    const horizontalOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
+    await expect(dialog).toHaveClass(/nv-modal-panel--crm-new/);
+    await expect(dialog).toHaveClass(/crm-quick-shipment-modal/);
+    await expect(dialog.locator("xpath=..")).toHaveClass(/nv-modal-backdrop--crm-new/);
+    await expect(dialog.locator(".crm-quick-shipment--new")).toBeVisible();
+    await expect(dialog.locator(".crm-token-field--new")).toHaveCount(2);
+    await expect(dialog.getByRole("button", { name: "Отмена" })).toHaveAttribute(
+      "data-nv-variant",
+      "secondary",
     );
-    expect(horizontalOverflow, `horizontal overflow at viewport ${width}`).toBeLessThanOrEqual(1);
-    const dialogRight = await dialog.evaluate((element) => element.getBoundingClientRect().right);
-    expect(dialogRight).toBeLessThanOrEqual(width);
-  }
 
-  await dialog.getByRole("button", { name: "Отмена" }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(writes).toEqual([]);
+    await dialog.getByLabel("Дата погрузки").fill("2026-10-20");
+    await dialog.getByLabel("Дата выгрузки").fill("2026-10-21");
+    await dialog.getByLabel("Перевозчик").fill("ООО Тестовый перевозчик");
+    await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toHaveText("Заполните все поля — они обязательны");
+
+    const addCity = async (label: string, city: string) => {
+      const input = dialog.getByLabel(label);
+      await input.fill(city);
+      await input.press("Enter");
+    };
+    await addCity("Города погрузки", "Москва");
+    await addCity("Города погрузки", "Тверь");
+    await addCity("Города выгрузки", "Казань");
+    await addCity("Города выгрузки", "Пермь");
+    await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+    await expect(alert).toHaveText("Браузерная проверка: сервер отказал");
+    expect(posts.at(-1)).toMatchObject({
+      lead_id: LEAD_ID,
+      carrier_name: "ООО Тестовый перевозчик",
+      carrier_inn: "",
+      carrier_contact: "",
+      loading_cities: ["Москва", "Тверь"],
+      loading_date_from: "2026-10-20",
+      unloading_cities: ["Казань", "Пермь"],
+      unloading_date_from: "2026-10-21",
+    });
+    await expect(
+      dialog.locator(".crm-token-field--new").nth(0).locator(":scope > span"),
+    ).toHaveCount(2);
+    await expect(
+      dialog.locator(".crm-token-field--new").nth(1).locator(":scope > span"),
+    ).toHaveCount(2);
+
+    const accessibleFields = [
+      "Города погрузки",
+      "Города выгрузки",
+      "Дата погрузки",
+      "Дата выгрузки",
+      "Перевозчик",
+      "ИНН перевозчика",
+      "Контакт перевозчика",
+    ];
+    for (const label of accessibleFields) {
+      await expect(dialog.getByLabel(label)).toBeVisible();
+      await expect(dialog.getByLabel(label)).toBeEnabled();
+    }
+    await expect(alert).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Отмена" })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Создать", exact: true })).toBeEnabled();
+    const loadingCities = dialog.getByLabel("Города погрузки");
+    await loadingCities.focus();
+    await expect(loadingCities).toBeFocused();
+
+    const tokens = await quickDialogThemeTokens(page);
+    const themeSurface = await dialog.evaluate((panel) => getComputedStyle(panel).backgroundColor);
+    newThemeSurfaces.push(themeSurface);
+    const actualStyles = await dialog.evaluate((panel) => {
+      const backdrop = panel.parentElement!;
+      const input = panel.querySelector<HTMLInputElement>("#quick-ship-carrier-name")!;
+      const cityField = panel.querySelector<HTMLElement>(".crm-token-field--new")!;
+      const cancel = panel.querySelector<HTMLButtonElement>('button[type="button"]')!;
+      const submit = panel.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      const alert = panel.querySelector<HTMLElement>('[role="alert"]')!;
+      const panelStyle = getComputedStyle(panel);
+      const backdropStyle = getComputedStyle(backdrop);
+      const inputStyle = getComputedStyle(input);
+      const cityStyle = getComputedStyle(cityField);
+      const cancelStyle = getComputedStyle(cancel);
+      const submitStyle = getComputedStyle(submit);
+      return {
+        panel: {
+          background: panelStyle.backgroundColor,
+          border: panelStyle.borderTopColor,
+          borderWidth: panelStyle.borderTopWidth,
+          radius: panelStyle.borderTopLeftRadius,
+          shadow: panelStyle.boxShadow,
+        },
+        backdrop: {
+          padding: backdropStyle.padding,
+          alignment: backdropStyle.alignItems,
+          filter: backdropStyle.backdropFilter,
+          background: backdropStyle.backgroundColor,
+        },
+        input: {
+          background: inputStyle.backgroundColor,
+          border: inputStyle.borderTopColor,
+          radius: inputStyle.borderTopLeftRadius,
+          color: inputStyle.color,
+        },
+        cityField: {
+          background: cityStyle.backgroundColor,
+          border: cityStyle.borderTopColor,
+          radius: cityStyle.borderTopLeftRadius,
+        },
+        cancel: {
+          background: cancelStyle.backgroundColor,
+          border: cancelStyle.borderTopColor,
+          radius: cancelStyle.borderTopLeftRadius,
+          color: cancelStyle.color,
+        },
+        submit: {
+          gradient: submitStyle.backgroundImage,
+          radius: submitStyle.borderTopLeftRadius,
+          shadow: submitStyle.boxShadow,
+        },
+        alertColor: getComputedStyle(alert).color,
+      };
+    });
+    expect(actualStyles).toMatchObject({
+      panel: {
+        background: tokens.surface,
+        border: tokens.line,
+        borderWidth: "1px",
+        radius: tokens.radius3,
+        shadow: tokens.shadow,
+      },
+      backdrop: {
+        padding: "24px",
+        alignment: "center",
+        filter: "blur(4px)",
+        background: tokens.overlay,
+      },
+      input: {
+        background: tokens.surface2,
+        border: tokens.line,
+        radius: "9px",
+        color: tokens.ink,
+      },
+      cityField: {
+        background: tokens.surface2,
+        border: tokens.line,
+        radius: "9px",
+      },
+      cancel: {
+        background: tokens.surface2,
+        border: tokens.line,
+        radius: "8px",
+        color: tokens.ink2,
+      },
+      submit: {
+        gradient: tokens.gradient,
+        radius: "8px",
+        shadow: tokens.accentShadow,
+      },
+      alertColor: tokens.danger,
+    });
+
+    for (const width of REFERENCE_WIDTHS) {
+      for (const height of REFERENCE_HEIGHTS) {
+        await page.setViewportSize({ width, height });
+        await expect(dialog).toBeVisible();
+        await expectResponsivePageWidth(page, width);
+        const geometry = await expectDialogContentFits(dialog, width, height);
+        expect(geometry.backdrop).toMatchObject({
+          padding: width <= 680 ? "10px" : "24px",
+          alignment: width <= 680 ? "flex-end" : "center",
+          filter: "blur(4px)",
+        });
+        if (width <= 680) {
+          expect(geometry.panel.borderRadius.bottomLeft).toBe("0px");
+          expect(geometry.panel.borderRadius.bottomRight).toBe("0px");
+        } else {
+          expect(geometry.panel.borderRadius.bottomLeft).toBe(tokens.radius3);
+          expect(geometry.panel.borderRadius.bottomRight).toBe(tokens.radius3);
+        }
+        for (const label of accessibleFields) await expect(dialog.getByLabel(label)).toBeVisible();
+        await expect(alert).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Отмена" })).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Создать", exact: true })).toBeVisible();
+      }
+    }
+
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(newThemeSurfaces[0]).not.toBe(newThemeSurfaces[1]);
+  expect(posts).toHaveLength(2);
+
+  const profileButton = page.getByRole("button", { name: "Меню профиля" });
+  await profileButton.click();
+  const profileMenu = page.getByRole("menu");
+  const viewSwitch = profileMenu.getByRole("switch", { name: "Новый вид" });
+  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
+  await viewSwitch.click();
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  if (await profileMenu.isVisible()) await profileButton.click();
+
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await page.getByRole("button", { name: "Создать заявку" }).click();
+    const dialog = page.getByRole("dialog", { name: "Новая заявка" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).not.toHaveClass(/nv-modal-panel--crm-new|crm-quick-shipment-modal/);
+    await expect(dialog.locator("xpath=..")).not.toHaveClass(/nv-modal-backdrop--crm-new/);
+    await expect(dialog.locator(".crm-quick-shipment--new")).toHaveCount(0);
+    await expect(dialog.locator(".crm-token-field--new")).toHaveCount(0);
+
+    const accessibleFields = [
+      "Города погрузки",
+      "Города выгрузки",
+      "Дата погрузки",
+      "Дата выгрузки",
+      "Перевозчик",
+      "ИНН перевозчика",
+      "Контакт перевозчика",
+    ];
+    for (const label of accessibleFields) {
+      await expect(dialog.getByLabel(label)).toBeVisible();
+      await expect(dialog.getByLabel(label)).toBeEnabled();
+    }
+    await expect(dialog.getByRole("button", { name: "Отмена" })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Создать", exact: true })).toBeEnabled();
+
+    for (const width of REFERENCE_WIDTHS) {
+      for (const height of REFERENCE_HEIGHTS) {
+        await page.setViewportSize({ width, height });
+        await expect(dialog).toBeVisible();
+        await expectResponsivePageWidth(page, width);
+        const geometry = await expectDialogContentFits(dialog, width, height);
+        expect(geometry.backdrop).toMatchObject({ padding: "16px", alignment: "center" });
+        expect(geometry.panel.borderRadius).toEqual({
+          topLeft: "8px",
+          topRight: "8px",
+          bottomLeft: "8px",
+          bottomRight: "8px",
+        });
+        for (const label of accessibleFields) await expect(dialog.getByLabel(label)).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Отмена" })).toBeVisible();
+        await expect(dialog.getByRole("button", { name: "Создать", exact: true })).toBeVisible();
+      }
+    }
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(posts).toHaveLength(2);
 });
 
 test("постороннее окно администрирования сохраняет оформление без варианта CRM-диалога", async ({

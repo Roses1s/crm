@@ -7,6 +7,9 @@
  * подсказок, порядка полей и условия показа «Номера прицепа»; состояние
  * формы, сборка payload и автосохранение остались в странице.
  */
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+
 import { Field, InnerGroup, OdooCheckbox } from "@/shared/ui/odoo-form";
 
 import { SInput } from "./fields";
@@ -63,9 +66,65 @@ export function CarrierGroup({
   onCarrierSignerChange,
   newView = false,
 }: CarrierGroupProps) {
+  const [driverDetailsExpanded, setDriverDetailsExpanded] = useState(false);
+  const driverAndSignerFields = (
+    <>
+      <Field label="ФИО водителя" htmlFor="ship-driver-name">
+        <SInput
+          id="ship-driver-name"
+          value={driverName}
+          onChange={(e) => onDriverNameChange(e.target.value)}
+        />
+      </Field>
+      <Field label="Телефон водителя" htmlFor="ship-driver-phone">
+        <SInput
+          id="ship-driver-phone"
+          placeholder="+7 900 000-00-00"
+          value={driverPhone}
+          onChange={(e) => onDriverPhoneChange(e.target.value)}
+        />
+      </Field>
+      <Field label="Паспорт водителя" htmlFor="ship-driver-pass">
+        <SInput
+          id="ship-driver-pass"
+          value={driverPassport}
+          onChange={(e) => onDriverPassportChange(e.target.value)}
+        />
+      </Field>
+      <Field label="Кто подписывает" htmlFor="ship-carr-signer">
+        <SInput
+          id="ship-carr-signer"
+          value={carrierSigner}
+          onChange={(e) => onCarrierSignerChange(e.target.value)}
+        />
+      </Field>
+    </>
+  );
+
   return (
     <div className={newView ? "crm-shipment-group crm-shipment-group--carrier" : undefined}>
-      <InnerGroup title={newView ? "Перевозчик" : "Сведения о перевозчике"}>
+      <InnerGroup
+        title={newView ? "Перевозчик" : "Сведения о перевозчике"}
+        titleAction={
+          newView ? (
+            <button
+              type="button"
+              className="crm-shipment-carrier-details-toggle"
+              aria-controls="ship-carrier-driver-fields"
+              aria-expanded={driverDetailsExpanded}
+              onClick={() => setDriverDetailsExpanded((expanded) => !expanded)}
+            >
+              <span>Водитель и подписант</span>
+              <ChevronDown
+                aria-hidden="true"
+                className={driverDetailsExpanded ? "is-expanded" : undefined}
+                size={14}
+                strokeWidth={2}
+              />
+            </button>
+          ) : undefined
+        }
+      >
         <Field label="Перевозчик" htmlFor="ship-carrier-name">
           {/* Перевозчика просто вписывают текстом — любого,
           без выбора из справочника (справочника больше нет). */}
@@ -123,35 +182,17 @@ export function CarrierGroup({
             />
           </Field>
         )}
-        <Field label="ФИО водителя" htmlFor="ship-driver-name">
-          <SInput
-            id="ship-driver-name"
-            value={driverName}
-            onChange={(e) => onDriverNameChange(e.target.value)}
-          />
-        </Field>
-        <Field label="Телефон водителя" htmlFor="ship-driver-phone">
-          <SInput
-            id="ship-driver-phone"
-            placeholder="+7 900 000-00-00"
-            value={driverPhone}
-            onChange={(e) => onDriverPhoneChange(e.target.value)}
-          />
-        </Field>
-        <Field label="Паспорт водителя" htmlFor="ship-driver-pass">
-          <SInput
-            id="ship-driver-pass"
-            value={driverPassport}
-            onChange={(e) => onDriverPassportChange(e.target.value)}
-          />
-        </Field>
-        <Field label="Кто подписывает" htmlFor="ship-carr-signer">
-          <SInput
-            id="ship-carr-signer"
-            value={carrierSigner}
-            onChange={(e) => onCarrierSignerChange(e.target.value)}
-          />
-        </Field>
+        {newView ? (
+          <div
+            id="ship-carrier-driver-fields"
+            className="crm-shipment-carrier-details"
+            hidden={!driverDetailsExpanded}
+          >
+            {driverAndSignerFields}
+          </div>
+        ) : (
+          driverAndSignerFields
+        )}
       </InnerGroup>
     </div>
   );
