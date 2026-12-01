@@ -14,6 +14,11 @@ export function LegacyShellOnly({ children }: { children: ReactNode }) {
   return useContext(NewShellContext) ? null : children;
 }
 
+/** Показывает отдельное представление страницы только в новой оболочке. */
+export function NewShellOnly({ children }: { children: ReactNode }) {
+  return useContext(NewShellContext) ? children : null;
+}
+
 /**
  * Каркас приложения: навигация и общая панель страницы.
  *

@@ -1,0 +1,132 @@
+/* Бухгалтерия: отдельный визуальный слой нового вида, без бухгалтерских данных. */
+html[data-ui="new"] [data-accounting-page] {
+  min-height: calc(100vh - var(--nv-topbar-h, 64px));
+  background-color: var(--nv-bg);
+  color: var(--nv-ink);
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 24px 20px 48px;
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--nv-line);
+  border-radius: 12px;
+  background: var(--nv-surface);
+  box-shadow: var(--nv-shadow-xs);
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__notice-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--nv-warn-soft);
+  color: var(--nv-warn);
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__notice-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.9;
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__notice-copy {
+  min-width: 0;
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__notice-title {
+  margin: 0;
+  color: var(--nv-ink);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__notice-description {
+  max-width: 520px;
+  margin: 2px 0 0;
+  color: var(--nv-ink-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__preview {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 54px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  overflow: hidden;
+  padding: 11px 12px;
+  border: 1px solid var(--nv-line);
+  border-radius: 12px;
+  background: var(--nv-surface);
+  box-shadow: var(--nv-shadow-xs);
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__preview::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--nv-line-strong);
+  content: "";
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__preview-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--nv-ink-3);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__preview-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--nv-surface-3);
+  color: var(--nv-ink-3);
+}
+
+html[data-ui="new"] [data-accounting-page] .accounting-new-view__preview-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+}
+
+@media (max-width: 680px) {
+  html[data-ui="new"] [data-accounting-page] .accounting-new-view {
+    padding: 20px 16px 32px;
+  }
+
+  html[data-ui="new"] [data-accounting-page] .accounting-new-view__notice {
+    gap: 10px;
+    padding: 14px;
+  }
+}
