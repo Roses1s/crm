@@ -20,7 +20,7 @@ import { ShipmentFormPage } from "./ShipmentFormPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
 import { page, startFakeApi, type FakeServer } from "@/test/fake-api";
 import { ToastProvider } from "@/shared/ui/toast";
-import { renderWithDataRouter } from "@/test/utils";
+import { renderWithDataRouter, setTestUiView } from "@/test/utils";
 
 const ME = {
   id: 1,
@@ -32,8 +32,8 @@ const ME = {
 };
 
 const VIEW_VARIANTS = [
-  { name: "legacy", storageValue: null, expectedUi: "old" },
-  { name: "new", storageValue: "new", expectedUi: "new" },
+  { name: "legacy", expectedUi: "old" },
+  { name: "new", expectedUi: "new" },
 ] as const;
 
 type ViewVariant = (typeof VIEW_VARIANTS)[number];
@@ -133,7 +133,6 @@ let server: FakeServer | undefined;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  localStorage.removeItem("crm.ui.1.v1");
   document.documentElement.removeAttribute("data-ui");
 });
 
@@ -142,7 +141,6 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
-  localStorage.removeItem("crm.ui.1.v1");
   document.documentElement.removeAttribute("data-ui");
 });
 
@@ -185,7 +183,7 @@ function lastSaveBody(): Record<string, unknown> {
 }
 
 async function renderShipment(view: ViewVariant, route = "/shipments/101") {
-  if (view.storageValue) localStorage.setItem("crm.ui.1.v1", view.storageValue);
+  setTestUiView(view.expectedUi);
   const rendered = renderWithDataRouter(
     <ToastProvider>
       <Routes>

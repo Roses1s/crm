@@ -79,7 +79,7 @@ export function KanbanPage() {
 
   const [searchInput, setSearchInput] = useState(search);
   const { data: me } = useMe();
-  const [uiView] = useUiView(me?.id);
+  const uiView = useUiView();
   const isNewView = uiView === "new";
   const isAdmin = me?.role === "admin";
   const boardUserId = isAdmin && boardParam ? Number(boardParam) : null;

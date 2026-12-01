@@ -10,8 +10,8 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/app/layout/AppShell";
 import { AdminLayout } from "./AdminLayout";
 import { UsersPage } from "./UsersPage";
-import { uiViewStorageKey, type UiView } from "@/shared/lib/ui-view";
-import { ADMIN_TEST_USER, authRoute, MANAGER_TEST_USER, setTestUiView } from "@/test/admin";
+import type { UiView } from "@/shared/lib/ui-view";
+import { authRoute, MANAGER_TEST_USER } from "@/test/admin";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
 import { renderWithProviders } from "@/test/utils";
 
@@ -22,16 +22,7 @@ afterEach(() => {
   server = undefined;
 });
 
-function renderAdminRoute({
-  route,
-  view,
-  profile = ADMIN_TEST_USER,
-}: {
-  route: string;
-  view: UiView;
-  profile?: typeof ADMIN_TEST_USER;
-}) {
-  setTestUiView(profile.id, view);
+function renderAdminRoute({ route, view }: { route: string; view: UiView }) {
   return renderWithProviders(
     <Routes>
       <Route
@@ -49,7 +40,7 @@ function renderAdminRoute({
         <Route path="security" element={<div>Безопасность страницы</div>} />
       </Route>
     </Routes>,
-    { route },
+    { route, uiView: view },
   );
 }
 
@@ -63,7 +54,6 @@ for (const view of UI_VIEWS) {
       expect(await screen.findByRole("link", { name: /Бухгалтеры/ })).toBeVisible();
       expect(await screen.findByRole("heading", { name: "Пользователи" })).toBeVisible();
       await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", view));
-      expect(window.localStorage.getItem(uiViewStorageKey(ADMIN_TEST_USER.id))).toBe(view);
       expect(server?.called("GET", "/admin/users")).toBe(true);
     });
 
@@ -87,13 +77,11 @@ for (const view of UI_VIEWS) {
       renderAdminRoute({
         route: "/admin/users",
         view,
-        profile: MANAGER_TEST_USER,
       });
 
       expect(await screen.findByText("Главная")).toBeVisible();
       expect(screen.queryByText("Панель управления")).not.toBeInTheDocument();
       await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", view));
-      expect(window.localStorage.getItem(uiViewStorageKey(MANAGER_TEST_USER.id))).toBe(view);
       expect(server?.calls.filter((call) => call.url.includes("/api/v1/admin/"))).toEqual([]);
     });
   });

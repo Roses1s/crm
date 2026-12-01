@@ -28,7 +28,7 @@ export function CustomersPage() {
   const view: CustomersView = rawView === "active" || rawView === "lost" ? rawView : "all";
   const archived = view === "all" ? null : view === "lost";
   const { data: me } = useMe();
-  const [uiView] = useUiView(me?.id);
+  const uiView = useUiView();
   const [layout, setLayout] = useCustomerLayout(me?.id);
   const isNewView = uiView === "new";
 

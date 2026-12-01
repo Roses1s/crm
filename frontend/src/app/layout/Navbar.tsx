@@ -106,7 +106,7 @@ export function Navbar() {
   const location = useLocation();
   const theme = useTheme();
   const { data: user } = useMe();
-  const [uiView, setUiView] = useUiView(user?.id);
+  const uiView = useUiView();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarCollapsed(user?.id));
   const profileRef = useRef<HTMLDivElement>(null);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
@@ -118,7 +118,7 @@ export function Navbar() {
 
   useEffect(() => {
     setMobileNavigationOpen(false);
-  }, [location.pathname, uiView]);
+  }, [location.pathname]);
 
   useEffect(() => {
     setSidebarCollapsed(readSidebarCollapsed(user?.id));
@@ -289,29 +289,6 @@ export function Navbar() {
                 />
               </span>
             </button>
-            {user && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={uiView === "new"}
-                aria-label="Новый вид"
-                className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm hover:bg-odoo-bg"
-                onClick={() => setUiView(uiView === "new" ? "old" : "new")}
-              >
-                {uiView === "new" ? "Новый вид" : "Старый вид"}
-                <span
-                  className={`relative inline-flex h-4 w-8 shrink-0 items-center rounded-full transition-colors ${
-                    uiView === "new" ? "bg-odoo-success" : "bg-odoo-border"
-                  }`}
-                >
-                  <span
-                    className={`absolute h-3 w-3 rounded-full bg-white transition-transform ${
-                      uiView === "new" ? "translate-x-[18px]" : "translate-x-[2px]"
-                    }`}
-                  />
-                </span>
-              </button>
-            )}
             <button
               type="button"
               className="block w-full px-3 py-1.5 text-left text-sm hover:bg-odoo-bg"

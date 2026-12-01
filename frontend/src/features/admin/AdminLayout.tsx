@@ -18,7 +18,7 @@ export function AdminLayout() {
   // /admin по прямой ссылке, не увидит пустой экран и ворох ошибок 403 от
   // дочерних запросов, а сразу уйдёт на главную.
   const { data: user, isLoading } = useMe();
-  const [uiView] = useUiView(user?.id);
+  const uiView = useUiView();
 
   if (isLoading) return null;
   if (user && user.role !== "admin") return <Navigate to="/" replace />;

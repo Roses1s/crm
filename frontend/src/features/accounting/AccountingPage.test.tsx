@@ -55,21 +55,11 @@ async function openAccountingPage(view: UiView, theme: Theme) {
     },
   ]);
 
-  const rendered = renderWithProviders(<AccountingPage />, { route: "/accounting" });
-  const profileButton = await screen.findByRole("button", { name: "Меню профиля" });
-  await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "old"));
-
-  if (view === "new") {
-    await user.click(profileButton);
-    const viewSwitch = screen.getByRole("switch", { name: "Новый вид" });
-    expect(viewSwitch).toHaveAttribute("aria-checked", "false");
-    await user.click(viewSwitch);
-    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "new"));
-    expect(localStorage.getItem("crm.ui.1.v1")).toBe("new");
-  }
+  const rendered = renderWithProviders(<AccountingPage />, { route: "/accounting", uiView: view });
+  await screen.findByRole("button", { name: "Меню профиля" });
+  await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", view));
 
   const currentProfileButton = screen.getByRole("button", { name: "Меню профиля" });
-  if (screen.queryByRole("menu")) await user.click(currentProfileButton);
 
   await user.click(currentProfileButton);
   const themeSwitch = screen.getByRole("switch", { name: "Тёмный режим" });
@@ -94,8 +84,6 @@ async function openAccountingPage(view: UiView, theme: Theme) {
     expect(localStorage.getItem("crm-theme")).toBe("light");
   }
   expect(document.documentElement).toHaveAttribute("data-ui", view);
-  if (view === "new") expect(localStorage.getItem("crm.ui.1.v1")).toBe("new");
-  else expect(localStorage.getItem("crm.ui.1.v1")).toBeNull();
 
   await user.click(screen.getByRole("button", { name: "Меню профиля" }));
   await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());

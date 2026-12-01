@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
 import type { Customer, User } from "@/shared/types";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
-import { renderWithProviders } from "@/test/utils";
+import { renderWithProviders, setTestUiView } from "@/test/utils";
 
 import { CustomersPage } from "./CustomersPage";
 
@@ -63,7 +63,7 @@ function customer(id: number, overrides: Partial<Customer> = {}): Customer {
 }
 
 function selectUi(user: User, view: "old" | "new", layout?: "tiles" | "table") {
-  localStorage.setItem(`crm.ui.${user.id}.v1`, view);
+  setTestUiView(view);
   if (layout) localStorage.setItem(`crm.customers.layout.${user.id}.v1`, layout);
 }
 
@@ -490,7 +490,7 @@ describe("Страница клиентов с настоящим useCustomers",
     },
   );
 
-  it("по умолчанию оставляет старый вид и плитки, не показывая переключатель раскладки", async () => {
+  it("по умолчанию включает новый вид и плитки", async () => {
     setAccessToken("тестовый-токен");
     server = startFakeApi([
       { path: "/auth/me", response: MANAGER },
@@ -507,14 +507,19 @@ describe("Страница клиентов с настоящим useCustomers",
     ]);
     const { container } = renderWithProviders(<CustomersPage />, { route: "/customers" });
 
-    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "old"));
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "new"));
     expect(await screen.findByRole("link", { name: /Старая плитка/ })).toHaveAttribute(
       "href",
       "/crm/leads/10",
     );
-    expect(screen.getByRole("combobox", { name: "Показывать клиентов" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Представление клиентов" })).not.toBeInTheDocument();
-    expect(container.querySelector("[data-testid='customers-page-new']")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Представление клиентов" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Плитки" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Таблица" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.queryByRole("combobox", { name: "Показывать клиентов" })).not.toBeInTheDocument();
+    expect(container.querySelector("[data-testid='customers-page-new']")).toBeInTheDocument();
     expect(readCurrentLayout(MANAGER.id)).toBeNull();
   });
 

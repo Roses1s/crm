@@ -151,7 +151,7 @@ function ShipmentForm({ id }: { id?: string }) {
   const [leadSearch, setLeadSearch] = useState("");
 
   const { data: currentUser } = useMe();
-  const [uiView] = useUiView(currentUser?.id);
+  const uiView = useUiView();
   const newView = uiView === "new";
   // Ставку вычета маржи берём с сервера: единственная копия живёт в
   // бэкенде (Т-08), фронтенд свою не держит.

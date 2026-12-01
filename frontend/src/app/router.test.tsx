@@ -73,8 +73,8 @@ function renderApp(app: AppModules) {
   );
 }
 
-it("сохраняет старый лаунчер и включает новую навигацию на защищённых маршрутах", async () => {
-  localStorage.setItem("crm.ui.1.v1", "new");
+it("игнорирует старое предпочтение, сохраняя legacy-лаунчер и новую навигацию", async () => {
+  localStorage.setItem("crm.ui.1.v1", "old");
   window.history.replaceState({}, "", "/unknown-page");
   server = startFakeApi([
     { path: "/auth/me", response: ADMIN },
@@ -93,6 +93,7 @@ it("сохраняет старый лаунчер и включает нову�
   const launcherHeading = await app.screen.findByRole("heading", { name: "Приложения" });
   expect(launcherHeading).toBeVisible();
   expect(window.location.pathname).toBe("/");
+  expect(document.documentElement).toHaveAttribute("data-ui", "new");
   const legacyNavigation = rendered.container.querySelector("nav");
   expect(legacyNavigation).not.toBeNull();
   expect(app.within(legacyNavigation!).getByRole("link", { name: "CRM" })).toHaveAttribute(
@@ -124,7 +125,7 @@ it("сохраняет старый лаунчер и включает нову�
   expect(server?.called("GET", "/admin/users")).toBe(true);
 }, 15_000);
 
-it("защищённый /crm2 выбирает новый вид текущему пользователю и сохраняет адрес CRM", async () => {
+it("защищённый /crm2 игнорирует старое предпочтение и сохраняет адрес CRM", async () => {
   const search = "?search=fixture&view=list&board=2";
   localStorage.setItem("crm.ui.1.v1", "old");
   window.history.replaceState({}, "", `/crm2${search}#results`);
@@ -143,7 +144,7 @@ it("защищённый /crm2 выбирает новый вид текущем
   expect(window.location.search).toBe(search);
   expect(window.location.hash).toBe("#results");
   expect(document.documentElement).toHaveAttribute("data-ui", "new");
-  expect(localStorage.getItem("crm.ui.1.v1")).toBe("new");
+  expect(localStorage.getItem("crm.ui.1.v1")).toBe("old");
   expect(rendered.container.querySelector(".crm-app-shell")).toHaveAttribute(
     "data-shell-mode",
     "new",
@@ -165,7 +166,7 @@ it("защищённый /crm2 выбирает новый вид текущем
   expect(server?.calls.some((call) => call.url.includes("crm2."))).toBe(false);
 }, 15_000);
 
-it("/crm2 не выбирает вид до загрузки профиля", async () => {
+it("/crm2 ждёт успешного профиля перед переходом и не записывает вид", async () => {
   window.history.replaceState({}, "", "/crm2?search=wait&view=list&board=2");
   server = startFakeApi([
     { path: "/auth/me", response: ADMIN },
@@ -197,7 +198,7 @@ it("/crm2 не выбирает вид до загрузки профиля", as
   expect(await app.screen.findByRole("navigation", { name: "Основные разделы" })).toBeVisible();
   expect(window.location.pathname).toBe("/crm");
   expect(window.location.search).toBe("?search=wait&view=list&board=2");
-  expect(localStorage.getItem("crm.ui.1.v1")).toBe("new");
+  expect(localStorage.getItem("crm.ui.1.v1")).toBeNull();
 }, 15_000);
 
 it("ошибка профиля оставляет /crm2 безопасно и повторная попытка продолжает переход", async () => {
@@ -222,7 +223,7 @@ it("ошибка профиля оставляет /crm2 безопасно и �
   renderApp(app);
 
   expect(await app.screen.findByRole("alert")).toHaveTextContent(
-    "Не удалось загрузить профиль. Вид не переключён.",
+    "Не удалось загрузить профиль. Повторите попытку позже.",
   );
   expect(window.location.pathname).toBe("/crm2");
   expect(window.location.search).toBe("?search=retry&view=kanban&board=7");
@@ -232,14 +233,14 @@ it("ошибка профиля оставляет /crm2 безопасно и �
   expect(await app.screen.findByRole("navigation", { name: "Основные разделы" })).toBeVisible();
   expect(window.location.pathname).toBe("/crm");
   expect(window.location.search).toBe("?search=retry&view=kanban&board=7");
-  expect(localStorage.getItem("crm.ui.1.v1")).toBe("new");
+  expect(localStorage.getItem("crm.ui.1.v1")).toBeNull();
   expect(profileAttempts).toBe(2);
 }, 15_000);
 
-it("отказ хранилища безопасно открывает настоящую CRM в старом виде", async () => {
-  localStorage.setItem("crm.ui.1.v1", "new");
+it("при отказе хранилища всё равно открывает настоящую CRM в новом виде", async () => {
+  localStorage.setItem("crm.ui.1.v1", "old");
   window.history.replaceState({}, "", "/crm2?view=kanban&board=2");
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new DOMException("Storage is disabled", "SecurityError");
   });
   server = startFakeApi([
@@ -256,10 +257,11 @@ it("отказ хранилища безопасно открывает наст
   );
   expect(window.location.pathname).toBe("/crm");
   expect(window.location.search).toBe("?view=kanban&board=2");
-  expect(document.documentElement).toHaveAttribute("data-ui", "old");
+  expect(document.documentElement).toHaveAttribute("data-ui", "new");
   expect(rendered.container.querySelector(".crm-app-shell")).toHaveAttribute(
     "data-shell-mode",
-    "legacy",
+    "new",
   );
-  expect(localStorage.getItem("crm.ui.1.v1")).toBe("new");
+  expect(setItem).not.toHaveBeenCalled();
+  expect(localStorage.getItem("crm.ui.1.v1")).toBe("old");
 }, 15_000);

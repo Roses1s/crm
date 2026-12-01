@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { UserFormDialog } from "@/features/admin/UserFormDialog";
 import { ApiError } from "@/shared/api/client";
-import { useDeleteUser, useMe, useUsers } from "@/shared/api/hooks";
+import { useDeleteUser, useUsers } from "@/shared/api/hooks";
 import { useUiView } from "@/shared/lib/ui-view";
 import type { User } from "@/shared/types";
 import { Button } from "@/shared/ui/button";
@@ -27,8 +27,7 @@ function fullName(user: { first_name?: string; last_name?: string }): string {
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- the scroll region is intentionally keyboard-operable. */
 export function UsersPage() {
   const { data: users = [], isLoading: usersLoading, isError: usersError } = useUsers();
-  const { data: currentUser } = useMe();
-  const [uiView] = useUiView(currentUser?.id);
+  const uiView = useUiView();
   const newView = uiView === "new";
   const remove = useDeleteUser();
 

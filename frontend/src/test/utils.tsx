@@ -1,15 +1,34 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, type RenderOptions } from "@testing-library/react";
+import { afterEach } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
+import { UiViewTestProvider, type UiView } from "@/shared/lib/ui-view";
+
+let selectedTestUiView: UiView | undefined;
+
+/** Явно выбирает оставленную legacy-разметку только внутри тестов. */
+export function setTestUiView(view: UiView | undefined): void {
+  selectedTestUiView = view;
+}
+
+afterEach(() => {
+  selectedTestUiView = undefined;
+});
+
+function withTestUiView(children: ReactNode, explicitView?: UiView): ReactNode {
+  const view = explicitView ?? selectedTestUiView;
+  return view ? <UiViewTestProvider view={view}>{children}</UiViewTestProvider> : children;
+}
 
 /**
  * Обёртка для тестов: маршрутизация и кеш запросов, как в приложении.
  * Повторы отключены — иначе упавший запрос заставляет тест ждать впустую.
+ * `uiView` нужен только для регрессий сохранённой legacy-разметки.
  */
 export function renderWithProviders(
   ui: ReactElement,
-  { route = "/", ...options }: RenderOptions & { route?: string } = {},
+  { route = "/", uiView, ...options }: RenderOptions & { route?: string; uiView?: UiView } = {},
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -18,7 +37,7 @@ export function renderWithProviders(
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
+        <MemoryRouter initialEntries={[route]}>{withTestUiView(children, uiView)}</MemoryRouter>
       </QueryClientProvider>
     );
   }
@@ -29,7 +48,7 @@ export function renderWithProviders(
 /** Для тестов форм, которым нужен настоящий data-router blocker. */
 export function renderWithDataRouter(
   ui: ReactElement,
-  { route = "/", ...options }: RenderOptions & { route?: string } = {},
+  { route = "/", uiView, ...options }: RenderOptions & { route?: string; uiView?: UiView } = {},
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -39,9 +58,12 @@ export function renderWithDataRouter(
   });
 
   const view = render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+    withTestUiView(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+      uiView,
+    ) as ReactElement,
     options,
   );
   return { ...view, router, client };

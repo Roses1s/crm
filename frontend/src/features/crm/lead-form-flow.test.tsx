@@ -47,7 +47,7 @@ import { LeadFormPage } from "./LeadFormPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
 import { ToastProvider } from "@/shared/ui/toast";
-import { renderWithDataRouter } from "@/test/utils";
+import { renderWithDataRouter, setTestUiView } from "@/test/utils";
 
 const ME = {
   id: 1,
@@ -150,18 +150,16 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
-  localStorage.removeItem("crm.ui.1.v1");
   document.documentElement.removeAttribute("data-ui");
 });
 
 type UiView = "old" | "new";
 const TEST_VIEWS: readonly UiView[] = ["old", "new"];
-const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 
 function it(title: string, run: (view: UiView) => void | Promise<void>) {
   for (const view of TEST_VIEWS) {
     baseIt(`${title} [${view} view]`, async () => {
-      localStorage.setItem(UI_VIEW_STORAGE_KEY, view);
+      setTestUiView(view);
       await run(view);
     });
   }

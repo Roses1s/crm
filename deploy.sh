@@ -7,24 +7,24 @@
 #      ./deploy.sh                 обновить код и перезапустить стек
 #      ./deploy.sh --no-build      перезапустить без пересборки образов
 #      ./deploy.sh --skip-pull     собрать то, что уже лежит в каталоге
-#      ./deploy.sh --rollback      вернуть предыдущие образы
 #      ./deploy.sh --status        показать состояние, ничего не меняя
+#      ./deploy.sh --rollback      отключён: разрешено только исправление вперёд
 #      ./deploy.sh --help          подсказка
 #
-#  Чем этот скрипт лучше голого `docker compose up -d`:
+#  Чем этот скрипт безопаснее голого `docker compose up -d`:
 #    * блокировка не даёт запустить два деплоя одновременно;
-#    * до миграций проверяются место на диске и свежий дамп базы;
+#    * до миграций проверяются место на диске и свежий проверенный дамп;
 #    * схема мигрирует отдельным шагом, до запуска нового приложения;
-#    * образы откатываются только при совместимой со старым бэкендом схеме;
-#    * ожидается готовность контейнеров, сайт проверяется снаружи;
-#    * ведётся журнал и удаляются dangling-образы; BuildKit cache и тома отдельно.
+#    * проверяется готовность контейнеров и доступность сайта по HTTPS;
+#    * при сбое завершается с ошибкой; автоматический и ручной откат отключены;
+#    * прежние образы и тома сохраняются, исправление выполняется только вперёд.
 # =============================================================================
 
 set -Eeuo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOCK_FILE="/tmp/crm-deploy.lock"
-LOG_FILE="${PROJECT_DIR}/.deploy.log"
+LOG_FILE="${LOG_FILE:-${PROJECT_DIR}/.deploy.log}"
 SITE_URL="${SITE_URL:-https://crmdetroid.ru}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"   # секунд ждать готовности контейнеров
 MIN_FREE_MB="${MIN_FREE_MB:-2048}"         # оставить после дампа для сборки/работы
@@ -61,8 +61,8 @@ usage() {
   ./deploy.sh                 обновить код, пересобрать образы и перезапустить
   ./deploy.sh --no-build      перезапустить без пересборки
   ./deploy.sh --skip-pull     собрать то, что уже лежит в каталоге
-  ./deploy.sh --rollback      вернуть предыдущие образы
   ./deploy.sh --status        показать состояние, ничего не меняя
+  ./deploy.sh --rollback      отключён; исправляйте только вперёд
   ./deploy.sh --help          эта подсказка
 
 Переменные окружения:
@@ -78,7 +78,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --no-build)  DO_BUILD=0 ;;
         --skip-pull) DO_PULL=0 ;;
-        --rollback)  MODE="rollback" ;;
+        --rollback)  die "Ручной откат отключён политикой; разрешено только исправление вперёд" ;;
         --status)    MODE="status" ;;
         -h|--help)   usage ;;
         *)           die "Неизвестный аргумент: $1 (см. ./deploy.sh --help)" ;;
@@ -262,25 +262,37 @@ create_pre_deploy_backup() {
     ok "Дамп создан и читается: $PRE_DEPLOY_BACKUP"
 }
 
-# --- образы для отката ---------------------------------------------------------
-tag_previous() {
+# --- сохранение прежних образов -----------------------------------------------
+PRE_DEPLOY_IMAGE_TAG=""
+preserve_previous_images() {
+    local stamp revision suffix=0 tag_in_use service
+    stamp="$(date '+%Y%m%d-%H%M%S')"
+    revision="$(git rev-parse --short HEAD)"
+    PRE_DEPLOY_IMAGE_TAG="predeploy-${stamp}-${revision}"
+
+    # Повторный запуск того же коммита в ту же секунду не должен затереть
+    # тег образа, сохранённый предыдущей попыткой.
+    while :; do
+        tag_in_use=0
+        for service in "${BUILT_SERVICES[@]}"; do
+            if docker image inspect "crm-${service}:${PRE_DEPLOY_IMAGE_TAG}" >/dev/null 2>&1; then
+                tag_in_use=1
+                break
+            fi
+        done
+        [[ "$tag_in_use" -eq 0 ]] && break
+        suffix=$((suffix + 1))
+        PRE_DEPLOY_IMAGE_TAG="predeploy-${stamp}-${revision}-${suffix}"
+    done
+
     for service in "${BUILT_SERVICES[@]}"; do
         local image="crm-${service}:latest"
         if docker image inspect "$image" >/dev/null 2>&1; then
-            docker tag "$image" "crm-${service}:previous"
+            # Уникальные теги сохраняют прежние образы для диагностики;
+            # скрипт никогда не запускает их как версию приложения.
+            docker tag "$image" "crm-${service}:${PRE_DEPLOY_IMAGE_TAG}"
         fi
     done
-}
-
-restore_previous() {
-    local restored=0
-    for service in "${BUILT_SERVICES[@]}"; do
-        if docker image inspect "crm-${service}:previous" >/dev/null 2>&1; then
-            docker tag "crm-${service}:previous" "crm-${service}:latest"
-            restored=1
-        fi
-    done
-    [[ $restored -eq 1 ]]
 }
 
 # --- ожидание готовности --------------------------------------------------------
@@ -328,51 +340,13 @@ check_site() {
     return 1
 }
 
-assert_rollback_schema_compatible() {
-    local current_revision previous_head head_count backup_hint
-    docker image inspect crm-backend:previous >/dev/null 2>&1 \
-        || die "Предыдущего backend-образа нет — безопасный откат невозможен"
-
-    current_revision="$(current_db_revision)"
-    if ! previous_head="$(image_schema_head crm-backend:previous)"; then
-        die "Не удалось прочитать Alembic head предыдущего backend-образа"
-    fi
-    head_count="$(printf '%s\n' "$previous_head" | grep -c . || true)"
-    [[ "$head_count" -eq 1 ]] \
-        || die "Не удалось однозначно определить схему предыдущего backend-образа"
-
-    if [[ "$current_revision" != "$previous_head" ]]; then
-        backup_hint="${PRE_DEPLOY_BACKUP:-последний ${BACKUP_DIR}/crm-pre-deploy-*.dump}"
-        die "Откат запрещён: база уже на ревизии $current_revision, а предыдущий backend ожидает $previous_head. Старый образ автоматически не запускаем. Используйте $backup_hint и исправление вперёд либо согласованное восстановление базы"
-    fi
-    ok "Схема $current_revision совместима с предыдущим backend-образом"
-}
-
-rollback() {
-    step "Откат на предыдущие образы"
-    assert_rollback_schema_compatible
-    if restore_previous; then
-        docker compose up -d --remove-orphans 2>&1 | tee -a "$LOG_FILE"
-        if wait_healthy; then
-            ok "Откат выполнен, работает предыдущая версия"
-        else
-            die "Откат не помог — смотрите: docker compose logs backend --tail 50"
-        fi
-    else
-        die "Предыдущих образов нет (первый деплой?) — откатывать нечего"
-    fi
-}
-
 release_failed() {
     local reason="$1"
     warn "$reason"
-    if [[ "$SCHEMA_CHANGED" -eq 1 ]]; then
-        warn "Схема базы уже изменилась. Автооткат старых образов ЗАПРЕЩЁН."
-        warn "Свежий дамп до миграции: $PRE_DEPLOY_BACKUP"
-        die "Оставляем новые образы для диагностики и исправления вперёд; старый backend не запускаем"
+    if [[ "$SCHEMA_CHANGED" -eq 1 && -n "$PRE_DEPLOY_BACKUP" ]]; then
+        warn "Предмиграционный дамп сохранён: $PRE_DEPLOY_BACKUP"
     fi
-    rollback
-    die "Деплой отменён, версия возвращена. Журнал: $LOG_FILE"
+    die "Деплой не завершён: $reason. Автоматический и ручной откат отключены; старые образы не запускаем, базу не восстанавливаем, исправление выполняется вперёд"
 }
 
 # =============================================================================
@@ -394,14 +368,6 @@ fi
 
 exec 9>"$LOCK_FILE"
 flock -n 9 || die "Деплой уже идёт (если завис — снять: rm -f $LOCK_FILE)"
-
-case "$MODE" in
-    rollback)
-        rollback
-        show_status
-        exit 0
-        ;;
-esac
 
 START_TS=$SECONDS
 log ""
@@ -436,7 +402,7 @@ prepare_core_services
 preflight_space
 
 # --- 3. Сборка -----------------------------------------------------------------
-tag_previous
+preserve_previous_images
 if [[ $DO_BUILD -eq 1 ]]; then
     step "Сборка образов"
     if ! docker compose build 2>&1 | tee -a "$LOG_FILE"; then
@@ -510,18 +476,16 @@ fi
 ok "Сайт отвечает: ${SITE_URL}"
 
 # --- 6. Итоги -------------------------------------------------------------------
-step "Уборка"
-# Удаляем только dangling-образы без тегов; теги :previous остаются для rollback.
-# BuildKit cache — отдельное хранилище, а тома с данными здесь не трогаем никогда.
-docker image prune -f >/dev/null 2>&1 || true
-ok "Старые образы удалены, свободно: $(df -h / | awk 'NR==2 {print $4}')"
+step "Завершение"
+# Образы, тома, вложения и копии не удаляем; BuildKit cache тоже не трогаем.
+ok "Прежние образы сохранены; свободно: $(df -h / | awk 'NR==2 {print $4}')"
 
 if [[ "$SCHEMA_CHANGED" -eq 1 ]]; then
     warn "Схема изменилась: $DB_REVISION_BEFORE → $DB_REVISION_AFTER."
-    warn "Ручной --rollback не запустит старый backend с этой схемой."
+    warn "При проблеме старые образы и база не восстанавливаются; исправление — только вперёд."
 fi
 ok "Предмиграционный дамп: $PRE_DEPLOY_BACKUP"
 
 log ""
 ok "Готово за $((SECONDS - START_TS)) с. Версия: $(git rev-parse --short HEAD)"
-log "${C_DIM}Журнал: $LOG_FILE · состояние: ./deploy.sh --status · откат: ./deploy.sh --rollback${C_OFF}"
+log "${C_DIM}Журнал: $LOG_FILE · состояние: ./deploy.sh --status · откаты отключены; исправление только вперёд${C_OFF}"

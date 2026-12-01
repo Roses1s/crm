@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ShipmentsPage } from "@/features/shipments/ShipmentsPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
 import { page, startFakeApi, type FakeServer } from "@/test/fake-api";
-import { renderWithProviders } from "@/test/utils";
+import { renderWithProviders, setTestUiView } from "@/test/utils";
 
 const ME = {
   id: 1,
@@ -69,8 +69,8 @@ const TOTALS = {
 const UI_VIEWS = ["old", "new"] as const;
 type UiView = (typeof UI_VIEWS)[number];
 
-function selectUiView(view: UiView, userId = 1) {
-  localStorage.setItem(`crm.ui.${userId}.v1`, view);
+function selectUiView(view: UiView) {
+  setTestUiView(view);
 }
 
 function RouteSearch() {
@@ -168,7 +168,8 @@ describe("Сценарий: список заявок", () => {
     expect(await screen.findByText("Карточка заявки открыта")).toBeVisible();
   });
 
-  it("пустой ответ сервера -> понятная надпись вместо пустой таблицы", async () => {
+  it("пустой ответ сервера в legacy-списке -> понятная надпись вместо пустой таблицы", async () => {
+    selectUiView("old");
     setAccessToken("токен");
     server = startFakeApi([
       { path: "/auth/me", response: ME },
@@ -201,7 +202,8 @@ describe("Сценарий: список заявок", () => {
     expect(container.querySelectorAll(".crm-shipments-table__skeleton-row")).toHaveLength(0);
   });
 
-  it("выбор этапа отправляется на сервер как отбор", async () => {
+  it("выбор этапа в legacy-списке отправляется на сервер как отбор", async () => {
+    selectUiView("old");
     setAccessToken("токен");
     server = startFakeApi([
       { path: "/auth/me", response: ME },
@@ -350,9 +352,9 @@ describe("Сценарий: список заявок", () => {
   it.each(UI_VIEWS)(
     "догружает вторую страницу 81-заявочного отбора, сохраняя серверные итоги и фильтры (%s вид)",
     async (view) => {
-      // Администратор хранит оформление под собственным id, а не под id
-      // обычного сотрудника. Проверяем и storage key, и реально включённый DOM-режим.
-      selectUiView(view, ADMIN.id);
+      // Выбор варианта живёт только в тестовом контексте; роль администратора
+      // не влияет на фиксированный продуктовый вид.
+      selectUiView(view);
       setAccessToken("токен");
 
       const firstPage = Array.from({ length: 80 }, (_, index) => {
@@ -462,7 +464,7 @@ describe("Сценарий: список заявок", () => {
 
       expect(await screen.findByRole("link", { name: "S-001" })).toBeVisible();
       expect(document.documentElement).toHaveAttribute("data-ui", view);
-      expect(localStorage.getItem(`crm.ui.${ADMIN.id}.v1`)).toBe(view);
+      expect(localStorage.getItem(`crm.ui.${ADMIN.id}.v1`)).toBeNull();
       expect(container.querySelectorAll("thead th")).toHaveLength(8);
       expect(container.querySelectorAll("tbody tr")).toHaveLength(80);
       expect(screen.getByText(/1-80 \/ 81/)).toBeVisible();
@@ -639,6 +641,7 @@ describe("Сценарий: список заявок", () => {
   });
 
   it("оставляет исходное представление legacy-списка при ошибке API", async () => {
+    selectUiView("old");
     setAccessToken("токен");
     server = startFakeApi([
       { path: "/auth/me", response: ME },
@@ -691,7 +694,7 @@ describe("Сценарий: список заявок", () => {
   });
 
   it.each(UI_VIEWS)("админ находит заявки сотрудника через общий поиск (%s вид)", async (view) => {
-    selectUiView(view, ADMIN.id);
+    selectUiView(view);
     setAccessToken("токен");
     server = startFakeApi([
       { path: "/auth/me", response: ADMIN },
@@ -716,7 +719,7 @@ describe("Сценарий: список заявок", () => {
     );
     await screen.findByText("ООО Ромашка", undefined, { timeout: 5000 });
     expect(document.documentElement).toHaveAttribute("data-ui", view);
-    expect(localStorage.getItem(`crm.ui.${ADMIN.id}.v1`)).toBe(view);
+    expect(localStorage.getItem(`crm.ui.${ADMIN.id}.v1`)).toBeNull();
 
     // Набираем фамилию — под полем поиска появляются подсказки, как на доске.
     await user.type(screen.getByPlaceholderText(/Поиск/i), "Кузнецов");

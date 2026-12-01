@@ -25,7 +25,6 @@ describe("предпочтение раскладки клиентов", () => {
 
     expect(localStorage.getItem("crm.customers.layout.17.v1")).toBe("table");
     expect(readCustomerLayout(17)).toBe("table");
-    expect(localStorage.getItem("crm.ui.17.v1")).toBeNull();
   });
 
   it("не переносит настройку одного пользователя на другого", () => {

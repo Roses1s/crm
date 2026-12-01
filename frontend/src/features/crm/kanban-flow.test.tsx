@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { KanbanPage } from "@/features/crm/KanbanPage";
 import { setAccessToken, clearTokens } from "@/shared/api/auth";
 import { page, startFakeApi, type FakeServer } from "@/test/fake-api";
-import { renderWithProviders } from "@/test/utils";
+import { renderWithProviders, setTestUiView } from "@/test/utils";
 
 const STAGES = [
   { id: 1, name: "Новый", sequence: 1, color: "" },
@@ -133,7 +133,7 @@ describe("Сценарий: доска лидов", () => {
   });
 
   it("новая доска использует живые лиды, скрывает ИНН и меню, сохраняя переход", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
+    setTestUiView("new");
     setAccessToken("токен");
     server = startBoard();
 
@@ -150,7 +150,8 @@ describe("Сценарий: доска лидов", () => {
     expect(screen.getAllByText("Карточек")).toHaveLength(2);
   });
 
-  it("старый вид догружает 21-ю карточку порцией по 20 и показывает серверный итог", async () => {
+  it("legacy-разметка догружает 21-ю карточку порцией по 20 и показывает серверный итог", async () => {
+    setTestUiView("old");
     setAccessToken("токен");
     const firstPage = makeLeads(20, 100);
     const twentyFirst = makeLeads(1, 120, 21);
@@ -195,7 +196,7 @@ describe("Сценарий: доска лидов", () => {
   });
 
   it("новый вид догружает 81-й лид порцией по 80 без потери группировки", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
+    setTestUiView("new");
     setAccessToken("токен");
     const firstPage = makeLeads(80, 200);
     const eightyFirst = makeLeads(1, 280, 81);
@@ -251,6 +252,7 @@ describe("Сценарий: доска лидов", () => {
   });
 
   it("карточку можно открыть из меню — ссылка ведёт на её адрес", async () => {
+    setTestUiView("old");
     setAccessToken("токен");
     server = startBoard();
 

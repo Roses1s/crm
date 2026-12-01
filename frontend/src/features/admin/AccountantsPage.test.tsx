@@ -5,8 +5,8 @@ import { z } from "zod";
 
 import { AccountantsPage } from "./AccountantsPage";
 import { api } from "@/shared/api/client";
-import { uiViewStorageKey, type UiView } from "@/shared/lib/ui-view";
-import { authRoute, renderAdminPage, ADMIN_TEST_USER } from "@/test/admin";
+import type { UiView } from "@/shared/lib/ui-view";
+import { authRoute, renderAdminPage } from "@/test/admin";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
 
 const INITIAL_ACCOUNTANTS = [
@@ -35,7 +35,6 @@ afterEach(() => {
 
 async function expectUiView(view: UiView) {
   await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", view));
-  expect(window.localStorage.getItem(uiViewStorageKey(ADMIN_TEST_USER.id))).toBe(view);
 }
 
 type AccountantRequestOptions = {

@@ -3,8 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { UsersPage } from "./UsersPage";
-import { writeUiView, uiViewStorageKey, type UiView } from "@/shared/lib/ui-view";
-import { authRoute, renderAdminPage, ADMIN_TEST_USER } from "@/test/admin";
+import { AppShell } from "@/app/layout/AppShell";
+import type { UiView } from "@/shared/lib/ui-view";
+import { authRoute, renderAdminPage } from "@/test/admin";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
 
 const USERS = [
@@ -46,7 +47,6 @@ afterEach(() => {
 
 async function expectUiView(view: UiView) {
   await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", view));
-  expect(window.localStorage.getItem(uiViewStorageKey(ADMIN_TEST_USER.id))).toBe(view);
 }
 
 function startUsersApi(extra: Parameters<typeof startFakeApi>[0] = [], initialUsers = USERS) {
@@ -396,10 +396,10 @@ for (const view of UI_VIEWS) {
       expect(screen.queryByRole("dialog", { name: "Карточка сотрудника" })).not.toBeInTheDocument();
     });
 
-    it("сохраняет окно и черновик при смене вида, не отправляя мутацию", async () => {
+    it("сохраняет окно и черновик при повторном рендере без лишней мутации", async () => {
       startUsersApi();
       const user = userEvent.setup();
-      renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
+      const rendered = renderAdminPage(<UsersPage />, { view, route: "/admin/users" });
 
       await expectUiView(view);
       await screen.findByText("manager@example.com");
@@ -408,10 +408,12 @@ for (const view of UI_VIEWS) {
       const email = within(dialog).getByLabelText("Email") as HTMLInputElement;
       await user.type(email, "draft@example.com");
 
-      await act(async () => {
-        writeUiView(ADMIN_TEST_USER.id, view === "old" ? "new" : "old");
-      });
-      await expectUiView(view === "old" ? "new" : "old");
+      rendered.rerender(
+        <AppShell>
+          <UsersPage />
+        </AppShell>,
+      );
+      await expectUiView(view);
       expect(
         within(screen.getByRole("dialog", { name: "Карточка сотрудника" })).getByLabelText("Email"),
       ).toHaveValue("draft@example.com");

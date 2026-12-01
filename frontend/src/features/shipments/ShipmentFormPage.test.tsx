@@ -17,7 +17,7 @@ import { ShipmentFormPage } from "./ShipmentFormPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
 import { page, startFakeApi, type FakeServer } from "@/test/fake-api";
 import { ToastProvider } from "@/shared/ui/toast";
-import { renderWithDataRouter } from "@/test/utils";
+import { renderWithDataRouter, setTestUiView } from "@/test/utils";
 
 const ME = {
   id: 1,
@@ -90,13 +90,12 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
-  localStorage.removeItem("crm.ui.1.v1");
   document.documentElement.removeAttribute("data-ui");
 });
 
 const VIEW_VARIANTS = [
-  { name: "legacy", storageValue: "old", expectedUi: "old" },
-  { name: "new", storageValue: "new", expectedUi: "new" },
+  { name: "legacy", expectedUi: "old" },
+  { name: "new", expectedUi: "new" },
 ] as const;
 
 type ViewVariant = (typeof VIEW_VARIANTS)[number];
@@ -116,9 +115,7 @@ function commonRoutes(shipment: unknown = SHIPMENT, currentUser: unknown = ME) {
 }
 
 async function renderShipment(view: ViewVariant, route = "/shipments/101") {
-  // Реальный пользователь в этих тестах — ME с id=1; у каждого вида
-  // явно устанавливаем его личную настройку до первого запроса /auth/me.
-  localStorage.setItem("crm.ui.1.v1", view.storageValue);
+  setTestUiView(view.expectedUi);
   const rendered = renderWithDataRouter(
     <ToastProvider>
       <Routes>
@@ -285,7 +282,7 @@ it("оформляет общий диалог заявки CRM-варианто
   expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
 });
 
-it("переключает только оформление, сохраняя черновик, скрытые теги и нетронутые поля", async () => {
+it("новый вид сохраняет черновик, скрытые теги и нетронутые поля при сохранении", async () => {
   setAccessToken("токен");
   const shipmentWithHiddenTag = {
     ...SHIPMENT,
@@ -302,12 +299,13 @@ it("переключает только оформление, сохраняя �
   ]);
 
   const user = userEvent.setup();
-  await renderShipment(LEGACY_VIEW);
+  await renderShipment(NEW_VIEW);
 
   const addressLoading = await screen.findByLabelText("Адрес погрузки");
   await user.type(addressLoading, "Пункт на улице Мира");
   await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-  await user.click(screen.getByRole("switch", { name: "Новый вид" }));
+  expect(screen.queryByRole("switch", { name: "Новый вид" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Меню профиля" }));
 
   await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "new"));
   expect(addressLoading).toHaveValue("Пункт на улице Мира");

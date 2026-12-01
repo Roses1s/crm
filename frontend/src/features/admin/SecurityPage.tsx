@@ -2,13 +2,7 @@ import { Database, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { ApiError } from "@/shared/api/client";
-import {
-  useBackups,
-  useDeleteBackup,
-  useLoginAttempts,
-  useMe,
-  useRunBackup,
-} from "@/shared/api/hooks";
+import { useBackups, useDeleteBackup, useLoginAttempts, useRunBackup } from "@/shared/api/hooks";
 import { useUiView } from "@/shared/lib/ui-view";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
@@ -34,8 +28,7 @@ export function SecurityPage() {
     isLoading: attemptsLoading,
     isError: attemptsError,
   } = useLoginAttempts();
-  const { data: currentUser } = useMe();
-  const [uiView] = useUiView(currentUser?.id);
+  const uiView = useUiView();
   const newView = uiView === "new";
   const run = useRunBackup();
   const del = useDeleteBackup();

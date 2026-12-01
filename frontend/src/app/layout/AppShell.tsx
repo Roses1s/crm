@@ -2,7 +2,6 @@ import { createContext, useContext, type ReactNode } from "react";
 import { ChevronDown, LayoutGrid, List, Search, Settings } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { Navbar } from "@/app/layout/Navbar";
-import { useMe } from "@/shared/api/hooks";
 import { useUiView } from "@/shared/lib/ui-view";
 import "./app-shell.css";
 
@@ -255,8 +254,7 @@ export function ControlPanel({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const { data: user } = useMe();
-  const [uiView] = useUiView(user?.id);
+  const uiView = useUiView();
   // Корневой путь — прежний лаунчер: новое оформление оболочки там не включаем.
   const newShell = uiView === "new" && location.pathname !== "/";
 

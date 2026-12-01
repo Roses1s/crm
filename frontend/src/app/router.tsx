@@ -12,7 +12,6 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { KanbanPage } from "@/features/crm/KanbanPage";
 import { LeadFormPage } from "@/features/crm/LeadFormPage";
 import { useMe } from "@/shared/api/hooks";
-import { writeUiView } from "@/shared/lib/ui-view";
 
 // Страницы загружаются отдельно: тяжёлые разделы не входят в стартовый
 // пакет.
@@ -71,10 +70,10 @@ function AdminIndex() {
 }
 
 /**
- * Явный вход в новый вид: сначала подтверждаем профиль уже вошедшего
- * пользователя, записываем его личное предпочтение и только затем открываем
- * настоящую CRM. Неизвестный `board` остаётся лишь URL-фильтром — доступ
- * по-прежнему определяет роль в `KanbanPage` и сервер.
+ * Совместимый адрес прежнего явного входа в новую оболочку: после подтверждения
+ * профиля перенаправляет в CRM, сохраняя фильтры адреса. Вид интерфейса для всех
+ * пользователей теперь фиксирован; `board` остаётся только URL-фильтром, а
+ * доступ по-прежнему определяют роль в `KanbanPage` и сервер.
  */
 function Crm2Entry() {
   const location = useLocation();
@@ -86,7 +85,6 @@ function Crm2Entry() {
     if (!profile.isSuccess || !profile.data || redirected.current) return;
 
     redirected.current = true;
-    writeUiView(profile.data.id, "new");
     navigate({ pathname: "/crm", search: location.search, hash: location.hash }, { replace: true });
   }, [location.hash, location.search, navigate, profile.data, profile.isSuccess]);
 
@@ -95,7 +93,7 @@ function Crm2Entry() {
       <div className="flex min-h-screen items-center justify-center px-5 text-center text-sm">
         <div className="max-w-sm">
           <p role="alert" className="text-odoo-danger">
-            Не удалось загрузить профиль. Вид не переключён.
+            Не удалось загрузить профиль. Повторите попытку позже.
           </p>
           <button
             type="button"

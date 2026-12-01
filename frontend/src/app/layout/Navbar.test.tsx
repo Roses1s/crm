@@ -6,7 +6,6 @@ import { useLocation } from "react-router-dom";
 
 import { AppShell } from "@/app/layout/AppShell";
 import { Navbar } from "@/app/layout/Navbar";
-import { writeUiView } from "@/shared/lib/ui-view";
 import { renderWithProviders } from "@/test/utils";
 
 const mockedUser = vi.hoisted(() => ({
@@ -110,164 +109,70 @@ describe("меню профиля", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("переключает вид отдельно от темы и восстанавливает выбор после повторного входа", async () => {
-    localStorage.setItem("crm-theme", "dark");
-    document.documentElement.classList.add("dark");
+  it("всегда показывает новый вид и не предлагает возврат к сохранённому старому", async () => {
+    localStorage.setItem("crm.ui.1.v1", "old");
     const user = userEvent.setup();
-    const firstRender = renderWithProviders(<Navbar />);
+    renderWithProviders(
+      <AppShell>
+        <main>Содержимое CRM</main>
+      </AppShell>,
+      { route: "/crm" },
+    );
 
-    await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-    const viewSwitch = screen.getByRole("switch", { name: "Новый вид" });
-    expect(viewSwitch).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Старый вид")).toBeInTheDocument();
-
-    await user.click(viewSwitch);
-    await waitFor(() => expect(viewSwitch).toHaveAttribute("aria-checked", "true"));
     expect(document.documentElement).toHaveAttribute("data-ui", "new");
-    expect(localStorage.getItem("crm.ui.1.v1")).toBe("new");
-    expect(localStorage.getItem("crm-theme")).toBe("dark");
-    expect(document.documentElement).toHaveClass("dark");
-
-    firstRender.unmount();
-    renderWithProviders(<Navbar />);
+    expect(document.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
     await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-    const restoredSwitch = screen.getByRole("switch", { name: "Новый вид" });
-    expect(restoredSwitch).toHaveAttribute("aria-checked", "true");
-    await user.click(restoredSwitch);
-    await waitFor(() => expect(restoredSwitch).toHaveAttribute("aria-checked", "false"));
-    expect(document.documentElement).toHaveAttribute("data-ui", "old");
+
+    expect(screen.queryByRole("switch", { name: "Новый вид" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Старый вид")).not.toBeInTheDocument();
     expect(localStorage.getItem("crm.ui.1.v1")).toBe("old");
   });
 
-  it("читает отдельное предпочтение при смене пользователя", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
-    const user = userEvent.setup();
-    const view = renderWithProviders(<Navbar />);
-    await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-    expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-
-    mockedUser.data.id = 2;
-    view.rerender(<Navbar />);
-    await waitFor(() =>
-      expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-        "aria-checked",
-        "false",
-      ),
-    );
-    expect(document.documentElement).toHaveAttribute("data-ui", "old");
-
-    mockedUser.data.id = 1;
-    view.rerender(<Navbar />);
-    await waitFor(() =>
-      expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
-    );
-  });
-
-  it("при повреждённом значении безопасно оставляет старый вид", async () => {
-    localStorage.setItem("crm.ui.1.v1", "not-a-view");
-    const user = userEvent.setup();
-    renderWithProviders(<Navbar />);
-
-    await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-
-    expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-    expect(document.documentElement).toHaveAttribute("data-ui", "old");
-  });
-
-  it("при недоступном localStorage не включает новый вид", async () => {
+  it("ошибки хранилища и событие другой вкладки не меняют новый вид", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new DOMException("Storage is disabled", "SecurityError");
     });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Storage is disabled", "SecurityError");
     });
     const user = userEvent.setup();
-    const rendered = renderWithProviders(<Navbar />);
+    renderWithProviders(
+      <AppShell>
+        <main>Содержимое CRM</main>
+      </AppShell>,
+      { route: "/crm" },
+    );
 
     await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-    await user.click(screen.getByRole("switch", { name: "Новый вид" }));
-
-    expect(document.documentElement).toHaveAttribute("data-ui", "old");
-    expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-    rendered.unmount();
-    vi.restoreAllMocks();
-    writeUiView(1, "old");
-  });
-
-  it("при ошибке записи сразу возвращается к старому виду", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
-    const user = userEvent.setup();
-    const rendered = renderWithProviders(<Navbar />);
-    await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("Storage is disabled", "SecurityError");
-    });
-
-    await user.click(screen.getByRole("switch", { name: "Новый вид" }));
-
-    expect(document.documentElement).toHaveAttribute("data-ui", "old");
-    expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-    rendered.unmount();
-    vi.restoreAllMocks();
-    writeUiView(1, "old");
-  });
-
-  it("синхронизирует переключатель при изменении предпочтения в другой вкладке", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<Navbar />);
-    await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-
-    localStorage.setItem("crm.ui.1.v1", "new");
-    act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: "crm.ui.1.v1", newValue: "new" }));
-    });
-
-    await waitFor(() =>
-      expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      ),
-    );
+    expect(screen.queryByRole("switch", { name: "Новый вид" })).not.toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute("data-ui", "new");
+    expect(setItem).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "crm.ui.1.v1", newValue: "old" }));
+    });
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-ui", "new"));
   });
 
-  it("переключение вида не пересоздаёт форму и не теряет черновик", async () => {
+  it("открытие меню профиля не пересоздаёт форму и не теряет черновик", async () => {
     const onMount = vi.fn();
     const user = userEvent.setup();
     renderWithProviders(
       <AppShell>
         <DraftProbe onMount={onMount} />
       </AppShell>,
+      { route: "/crm" },
     );
 
     const draft = screen.getByRole("textbox", { name: "Черновик формы" });
     await user.type(draft, "Неотправленный черновик");
     await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-    await user.click(screen.getByRole("switch", { name: "Новый вид" }));
+    expect(screen.queryByRole("switch", { name: "Новый вид" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Меню профиля" }));
 
     expect(draft).toHaveValue("Неотправленный черновик");
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(document.documentElement).toHaveAttribute("data-ui", "new");
-
-    await user.click(screen.getByRole("switch", { name: "Новый вид" }));
-    expect(draft).toHaveValue("Неотправленный черновик");
-    expect(onMount).toHaveBeenCalledTimes(1);
-    expect(document.documentElement).toHaveAttribute("data-ui", "old");
   });
 
   it("закрывает мобильное меню отдельной кнопкой-фоном", async () => {
@@ -282,7 +187,6 @@ describe("меню профиля", () => {
   });
 
   it("в новом виде показывает настоящие разделы и сохраняет сворачивание панели", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
     const user = userEvent.setup();
     const app = renderWithProviders(
       <AppShell>
@@ -320,7 +224,6 @@ describe("меню профиля", () => {
   });
 
   it("показывает администрирование только администратору и не меняет меню профиля", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
     mockedUser.data.role = "admin";
     const user = userEvent.setup();
     renderWithProviders(
@@ -338,17 +241,13 @@ describe("меню профиля", () => {
     expect(screen.getByRole("menu")).toBeVisible();
     expect(screen.getByRole("button", { name: "Панель управления" })).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Тёмный режим" })).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Новый вид" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.queryByRole("switch", { name: "Новый вид" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Выйти" })).toBeInTheDocument();
   });
 
   it("мобильная шторка нового вида удерживает клавиатурный фокус и закрывается по Escape", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     window.dispatchEvent(new Event("resize"));
-    localStorage.setItem("crm.ui.1.v1", "new");
     const user = userEvent.setup();
     renderWithProviders(
       <AppShell>

@@ -6,7 +6,6 @@ import {
   useAdminAccountants,
   useCreateAccountant,
   useDeleteAccountant,
-  useMe,
   useRestoreAccountant,
   useUpdateAccountant,
 } from "@/shared/api/hooks";
@@ -32,8 +31,7 @@ function errorMessage(error: unknown, fallback: string): string {
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex -- the scroll region is intentionally keyboard-operable. */
 export function AccountantsPage() {
   const { data: accountants = [], isLoading, isError } = useAdminAccountants();
-  const { data: currentUser } = useMe();
-  const [uiView] = useUiView(currentUser?.id);
+  const uiView = useUiView();
   const newView = uiView === "new";
   const create = useCreateAccountant();
   const update = useUpdateAccountant();

@@ -19,7 +19,7 @@ import { LeadFormPage } from "./LeadFormPage";
 import { clearTokens, setAccessToken } from "@/shared/api/auth";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
 import { ToastProvider } from "@/shared/ui/toast";
-import { renderWithDataRouter } from "@/test/utils";
+import { renderWithDataRouter, setTestUiView } from "@/test/utils";
 
 const ME = {
   id: 1,
@@ -95,7 +95,6 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
-  localStorage.removeItem("crm.ui.1.v1");
   document.documentElement.removeAttribute("data-ui");
 });
 
@@ -105,7 +104,7 @@ const TEST_VIEWS: readonly UiView[] = ["old", "new"];
 function it(title: string, run: (view: UiView) => void | Promise<void>) {
   for (const view of TEST_VIEWS) {
     baseIt(`${title} [${view} view]`, async () => {
-      localStorage.setItem("crm.ui.1.v1", view);
+      setTestUiView(view);
       await run(view);
     });
   }
@@ -387,7 +386,7 @@ it("бухгалтера выбирают из серверного справо
   });
 });
 
-it("при конфликте блокирует старую форму и даёт загрузить актуальную карточку", async () => {
+it("при конфликте блокирует старую форму и даёт загрузить актуальную карточку", async (view) => {
   setAccessToken("токен");
   const latest = {
     ...LEAD,
@@ -414,7 +413,9 @@ it("при конфликте блокирует старую форму и да
     { route: "/crm/leads/10" },
   );
 
-  const name = await screen.findByRole("textbox", { name: "Название лида" });
+  const name = await screen.findByRole("textbox", {
+    name: view === "new" ? "Компания" : "Название лида",
+  });
   await user.type(name, "!");
   await act(async () => {
     await vi.advanceTimersByTimeAsync(3500);
@@ -428,7 +429,7 @@ it("при конфликте блокирует старую форму и да
   expect(name).toBeEnabled();
 });
 
-it("сохраняет изменённый лид перед переходом по внутренней ссылке", async () => {
+it("сохраняет изменённый лид перед переходом по внутренней ссылке", async (view) => {
   setAccessToken("токен");
   const saved = {
     ...LEAD,
@@ -448,7 +449,9 @@ it("сохраняет изменённый лид перед переходом
     { route: "/crm/leads/10" },
   );
 
-  const name = await screen.findByRole("textbox", { name: "Название лида" });
+  const name = await screen.findByRole("textbox", {
+    name: view === "new" ? "Компания" : "Название лида",
+  });
   await user.type(name, "!");
   await user.click(screen.getByRole("link", { name: "Лиды" }));
 
@@ -461,7 +464,7 @@ it("сохраняет изменённый лид перед переходом
   expect(patch?.body).toMatchObject({ name: "ООО Ромашка!", expected_updated_at: LEAD.updated_at });
 });
 
-it("даёт остаться на форме или уйти без сохранения", async () => {
+it("даёт остаться на форме или уйти без сохранения", async (view) => {
   setAccessToken("токен");
   server = startFakeApi(routes());
 
@@ -476,7 +479,9 @@ it("даёт остаться на форме или уйти без сохра�
     { route: "/crm/leads/10" },
   );
 
-  const name = await screen.findByRole("textbox", { name: "Название лида" });
+  const name = await screen.findByRole("textbox", {
+    name: view === "new" ? "Компания" : "Название лида",
+  });
   await user.type(name, "!");
   const link = screen.getByRole("link", { name: "Лиды" });
   await user.click(link);

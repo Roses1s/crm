@@ -44,7 +44,6 @@ describe("панель управления", () => {
   });
 
   it("сохраняет обработчики экрана в единственной верхней строке нового вида", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
     const user = userEvent.setup();
     const onNew = vi.fn();
     const onSearch = vi.fn();
@@ -100,7 +99,8 @@ describe("панель управления", () => {
     expect(onView).toHaveBeenCalledWith("kanban");
   });
 
-  it("оставляет старый каркас видом по умолчанию", () => {
+  it("включает новый каркас по умолчанию и игнорирует сохранённый старый вид", () => {
+    localStorage.setItem("crm.ui.1.v1", "old");
     const { container } = renderWithProviders(
       <AppShell>
         <ControlPanel title="CRM" onSettings={vi.fn()} onSearch={vi.fn()} />
@@ -108,12 +108,21 @@ describe("панель управления", () => {
       { route: "/crm" },
     );
 
+    expect(document.documentElement).toHaveAttribute("data-ui", "new");
+    expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
+    expect(container.querySelector(".nv-shell-sidebar")).toBeInTheDocument();
+  });
+
+  it("сохраняет legacy-оболочку лаунчера как согласованное исключение", () => {
+    const { container } = renderWithProviders(
+      <AppShell>
+        <ControlPanel title="Приложения" />
+      </AppShell>,
+      { route: "/" },
+    );
+
+    expect(document.documentElement).toHaveAttribute("data-ui", "new");
     expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
     expect(container.querySelector(".nv-shell-sidebar")).not.toBeInTheDocument();
-    const settingsButton = screen.getByRole("button", { name: "Настройки" });
-    const searchInput = screen.getByRole("textbox", { name: "Поиск" });
-    expect(
-      settingsButton.compareDocumentPosition(searchInput) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 });

@@ -52,7 +52,6 @@ function customer(id: number, overrides: Partial<Customer> = {}): Customer {
 
 describe("Страница клиентов", () => {
   it("не добавляет действие создания клиента в новом каркасе", () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
     useCustomersMock.mockReturnValue({
       data: { items: [], total: 0, limit: 60 },
       isLoading: false,
@@ -67,13 +66,13 @@ describe("Страница клиентов", () => {
     expect(screen.getByRole("button", { name: "Плитки" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("оставляет старый вид и плиточную разметку по умолчанию без переключателя", () => {
+  it("сохраняет legacy-разметку плиток для регрессионных проверок", () => {
     useCustomersMock.mockReturnValue({
       data: { items: [customer(1, { name: "ООО Север" })], total: 1, limit: 60 },
       isLoading: false,
       hasNextPage: false,
     });
-    const { container } = renderWithProviders(<CustomersPage />);
+    const { container } = renderWithProviders(<CustomersPage />, { uiView: "old" });
 
     expect(document.documentElement).toHaveAttribute("data-ui", "old");
     expect(container.querySelector(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
@@ -83,7 +82,6 @@ describe("Страница клиентов", () => {
   });
 
   it("в новом виде меняет только раскладку, сохраняя отбор и предпочтение пользователя", async () => {
-    localStorage.setItem("crm.ui.1.v1", "new");
     const open = customer(1, { name: "ООО Север" });
     const masked = customer(2, {
       name: "ООО Юг",
@@ -151,7 +149,7 @@ describe("Страница клиентов", () => {
 
   it("показывает состояние загрузки и сообщение для пустого результата", () => {
     useCustomersMock.mockReturnValue({ data: undefined, isLoading: true });
-    const view = renderWithProviders(<CustomersPage />);
+    const view = renderWithProviders(<CustomersPage />, { uiView: "old" });
 
     expect(screen.getByText("Загрузка…")).toBeInTheDocument();
 
@@ -208,7 +206,7 @@ describe("Страница клиентов", () => {
       hasNextPage: false,
     });
     const user = userEvent.setup();
-    renderWithProviders(<CustomersPage />, { route: "/customers" });
+    renderWithProviders(<CustomersPage />, { route: "/customers", uiView: "old" });
 
     expect(useCustomersMock).toHaveBeenLastCalledWith("", null);
 
@@ -229,11 +227,14 @@ describe("Страница клиентов", () => {
       hasNextPage: false,
     });
 
-    renderWithProviders(<CustomersPage />, { route: "/customers?view=lost" });
+    renderWithProviders(<CustomersPage />, { route: "/customers?view=lost", uiView: "old" });
     expect(useCustomersMock).toHaveBeenLastCalledWith("", true);
     expect(screen.getByRole("combobox", { name: "Показывать клиентов" })).toHaveValue("lost");
 
-    renderWithProviders(<CustomersPage />, { route: "/customers?view=постороннее" });
+    renderWithProviders(<CustomersPage />, {
+      route: "/customers?view=постороннее",
+      uiView: "old",
+    });
     expect(useCustomersMock).toHaveBeenLastCalledWith("", null);
   });
 });

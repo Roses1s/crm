@@ -42,7 +42,7 @@ export function ShipmentsPage() {
   const search = params.get("search") ?? "";
   const [searchInput, setSearchInput] = useState(search);
   const { data: me } = useMe();
-  const [uiView] = useUiView(me?.id);
+  const uiView = useUiView();
   const isNewView = uiView === "new";
   const isAdmin = me?.role === "admin";
   // Администратор может оставить в списке заявки одного сотрудника: его

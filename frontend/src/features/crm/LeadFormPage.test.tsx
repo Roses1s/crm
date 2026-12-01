@@ -12,7 +12,7 @@ import { LeadFormPage } from "./LeadFormPage";
 import { setAccessToken, clearTokens } from "@/shared/api/auth";
 import { startFakeApi, type FakeServer } from "@/test/fake-api";
 import { ToastProvider } from "@/shared/ui/toast";
-import { renderWithDataRouter } from "@/test/utils";
+import { renderWithDataRouter, setTestUiView } from "@/test/utils";
 
 function renderLead(id: string) {
   return renderWithDataRouter(
@@ -64,18 +64,15 @@ afterEach(() => {
   server?.restore();
   server = undefined;
   clearTokens();
-  localStorage.removeItem("crm.ui.1.v1");
   document.documentElement.removeAttribute("data-ui");
 });
 
 type UiView = "old" | "new";
 const TEST_VIEWS: readonly UiView[] = ["old", "new"];
-const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
-
 function it(title: string, run: (view: UiView) => void | Promise<void>) {
   for (const view of TEST_VIEWS) {
     baseIt(`${title} [${view} view]`, async () => {
-      localStorage.setItem(UI_VIEW_STORAGE_KEY, view);
+      setTestUiView(view);
       await run(view);
     });
   }
@@ -213,9 +210,7 @@ it("предупреждает об уходе с новой карточки, �
   }
 });
 
-it("смена вида сохраняет черновик лида и прежнюю защиту от ухода со страницы", async () => {
-  // Сценарий всегда начинает со старого вида, затем переключает на новый.
-  localStorage.setItem(UI_VIEW_STORAGE_KEY, "old");
+it("не теряет черновик и защиту от ухода при открытии меню профиля", async (view) => {
   setAccessToken("токен");
   server = startFakeApi([...commonRoutes(), { path: "/crm/customers/by-inn", response: [] }]);
 
@@ -225,15 +220,20 @@ it("смена вида сохраняет черновик лида и преж
   const company = await screen.findByRole("textbox", { name: "Компания" });
   await user.type(company, " Черновик");
   await user.click(screen.getByRole("button", { name: "Меню профиля" }));
-  await user.click(screen.getByRole("switch", { name: "Новый вид" }));
+  expect(screen.queryByRole("switch", { name: "Новый вид" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Меню профиля" }));
 
   expect(company).toHaveValue("ООО Ромашка Черновик");
-  expect(document.documentElement).toHaveAttribute("data-ui", "new");
   await user.click(screen.getAllByRole("link", { name: "Лиды" })[0]!);
 
   const dialog = await screen.findByRole("dialog", { name: "Несохранённые изменения" });
   expect(dialog).toBeVisible();
-  expect(dialog).toHaveClass("nv-modal-panel--crm-new");
-  expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
+  if (view === "new") {
+    expect(dialog).toHaveClass("nv-modal-panel--crm-new");
+    expect(dialog.parentElement).toHaveClass("nv-modal-backdrop--crm-new");
+  } else {
+    expect(dialog).not.toHaveClass("nv-modal-panel--crm-new");
+    expect(dialog.parentElement).not.toHaveClass("nv-modal-backdrop--crm-new");
+  }
   expect(company).toHaveValue("ООО Ромашка Черновик");
 });

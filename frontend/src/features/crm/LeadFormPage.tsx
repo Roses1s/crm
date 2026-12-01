@@ -77,7 +77,7 @@ function LeadForm({ id }: { id?: string }) {
   const savedId = isNew ? undefined : id;
 
   const { data: currentUser } = useMe();
-  const [uiView] = useUiView(currentUser?.id);
+  const uiView = useUiView();
   const newView = uiView === "new";
   const { data: accountants = [] } = useAccountants();
   const { data: lead, isLoading, refetch: refetchLead } = useLead(id);
