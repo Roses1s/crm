@@ -637,7 +637,52 @@ async function capture(
         body: Buffer.from(diagnosticJson),
         contentType: "application/json",
       });
-      const failureContext = `${name}; исходное измерение: ${JSON.stringify(dimensions)}; диагностика (шрифты, загрузка, крайние элементы и повторные измерения): ${diagnosticJson}`;
+      const failureSummary = {
+        case: name,
+        firstMeasurement: dimensions,
+        fontReadiness: {
+          before: fontReadiness.before.status,
+          loadingBefore: fontReadiness.before.faces.filter((face) => face.status === "loading"),
+          after: fontReadiness.after.status,
+          loadingAfter: fontReadiness.after.faces.filter((face) => face.status === "loading"),
+        },
+        samples: diagnostic.samples.map((sample, index) => ({
+          phase: sample.phase,
+          capturedAt: sample.capturedAt,
+          url: sample.url,
+          readyState: sample.readyState,
+          viewport: sample.viewport,
+          document: sample.document,
+          app: sample.app,
+          fonts: {
+            status: sample.fonts.status,
+            interAvailable: sample.fonts.interVariableAvailable,
+            monoAvailable: sample.fonts.jetBrainsMonoAvailable,
+            bodyFamily: sample.fonts.bodyFamily,
+            loadedFaces: sample.fonts.faces.filter((face) => face.status === "loaded").length,
+            loadingFaces: sample.fonts.faces.filter((face) => face.status === "loading"),
+          },
+          visibleIndicators: sample.visibleIndicators.map((indicator) => ({
+            element: indicator.element,
+            text: indicator.text,
+            ariaBusy: indicator.ariaBusy,
+            role: indicator.role,
+          })),
+          pendingRequests: sample.requests.pending,
+          recentFailures: sample.requests.recentFailures,
+          ...(index === 0
+            ? {
+                outsideRight: sample.outsideRight
+                  .slice(0, 5)
+                  .map(
+                    (element) =>
+                      `${element.element} rect=${element.rect.join(",")} box=${element.scrollWidth}/${element.clientWidth} overflow=${element.overflowX} pos=${element.position} transform=${element.transform} font=${element.fontSize} ${element.fontFamily} text=${element.text}`,
+                  ),
+              }
+            : {}),
+        })),
+      };
+      const failureContext = `${name}; diagnosed overflow: ${JSON.stringify(failureSummary)}`;
       expect(
         dimensions.document,
         `Горизонтальный overflow документа: ${failureContext}`,
