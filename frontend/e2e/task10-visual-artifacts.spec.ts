@@ -596,6 +596,56 @@ async function readOverflowDiagnosticSample(page: Page, phase: string) {
   };
 }
 
+async function settleShellPaddingTransition(page: Page) {
+  return page.evaluate(async () => {
+    const shell = document.querySelector<HTMLElement>(".crm-app-shell");
+    if (!shell) return null;
+
+    const sample = () => {
+      const style = getComputedStyle(shell);
+      const rect = shell.getBoundingClientRect();
+      return {
+        at: Math.round(performance.now() * 100) / 100,
+        viewportWidth: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        shell: {
+          rect: [rect.left, rect.right, rect.width].map((value) => Math.round(value * 100) / 100),
+          clientWidth: shell.clientWidth,
+          scrollWidth: shell.scrollWidth,
+          paddingLeft: style.paddingLeft,
+          transitionProperty: style.transitionProperty,
+          transitionDuration: style.transitionDuration,
+          animations: shell.getAnimations().map((animation) => ({
+            property:
+              (animation as Animation & { transitionProperty?: string }).transitionProperty ?? null,
+            playState: animation.playState,
+            currentTime: Math.round(Number(animation.currentTime ?? 0)),
+          })),
+        },
+      };
+    };
+    const paddingTransitions = () =>
+      shell
+        .getAnimations()
+        .filter(
+          (animation) =>
+            (animation as Animation & { transitionProperty?: string }).transitionProperty ===
+            "padding-left",
+        );
+
+    const before = sample();
+    const pending = paddingTransitions();
+    if (pending.length > 0) {
+      await Promise.all(pending.map((animation) => animation.finished.catch(() => undefined)));
+    }
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const after = sample();
+
+    return { waitedForPaddingTransition: pending.length > 0, before, after };
+  });
+}
+
 async function capture(
   page: Page,
   testInfo: TestInfo,
@@ -603,6 +653,7 @@ async function capture(
   assertNoOverflow = true,
   boardSelector?: string,
 ) {
+  const layoutTransition = await settleShellPaddingTransition(page);
   const fontReadiness = await page.evaluate(async (selector) => {
     const before = {
       status: document.fonts.status,
@@ -639,6 +690,7 @@ async function capture(
     if (dimensions.document > limit || dimensions.body > limit) {
       const diagnostic = {
         case: name,
+        layoutTransition,
         firstMeasurement: dimensions,
         fontReadiness,
         samples: [await readOverflowDiagnosticSample(page, "immediate")],
@@ -672,6 +724,7 @@ async function capture(
       });
       const failureSummary = {
         case: name,
+        layoutTransition,
         firstMeasurement: dimensions,
         fontReadiness: {
           before: fontReadiness.before.status,
@@ -736,6 +789,7 @@ async function capture(
     animations: "disabled",
     caret: "hide",
   });
+  return layoutTransition;
 }
 
 async function readVisualMetrics(page: Page, reference: boolean): Promise<VisualMetrics> {
@@ -1568,7 +1622,29 @@ test("карточка заявки не расширяет мобильный v
     await preparePairedSurface(page, referencePage, surface, theme);
     await page.setViewportSize({ width: 390, height: 680 });
     await referencePage.setViewportSize({ width: 390, height: 680 });
-    await capture(page, testInfo, `shipment-record-crm-${theme}-390x680-100`);
+    const layoutTransition = await capture(
+      page,
+      testInfo,
+      `shipment-record-crm-${theme}-390x680-100`,
+    );
+    await testInfo.attach(`shipment-record-crm-${theme}-layout-transition.json`, {
+      body: Buffer.from(JSON.stringify(layoutTransition, null, 2)),
+      contentType: "application/json",
+    });
+    if (
+      layoutTransition &&
+      layoutTransition.before.documentWidth > layoutTransition.before.viewportWidth + 1
+    ) {
+      expect(
+        layoutTransition.before.shell.animations.some(
+          (animation) => animation.property === "padding-left",
+        ),
+        `Предварительный overflow ${theme} произошёл без анимации padding-left оболочки: ${JSON.stringify(layoutTransition)}`,
+      ).toBe(true);
+      expect(layoutTransition.after.documentWidth).toBeLessThanOrEqual(
+        layoutTransition.after.viewportWidth + 1,
+      );
+    }
   }
 
   await referencePage.close();
