@@ -149,6 +149,11 @@ it("защищённый /crm2 выбирает новый вид текущем
     "new",
   );
 
+  await app.waitFor(() => {
+    expect(
+      server?.calls.some((call) => call.method === "GET" && call.url.includes("/crm/leads?")),
+    ).toBe(true);
+  });
   const listRequest = server?.calls.find(
     (call) => call.method === "GET" && call.url.includes("/crm/leads?"),
   );
