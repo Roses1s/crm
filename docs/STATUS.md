@@ -4,68 +4,54 @@
 > понимает, на каком этапе проект **сейчас**, и видит, что произошло после
 > последней сверки. Полный контекст — в [`PROJECT.md`](PROJECT.md).
 
-## Задание № 10 — в работе
+## Задание № 10 — технически выполнено; визуальное ревью владельца ожидается
 
-Выполняются только §§6.0, 6.10 и 6.11 `Roses1s/rebrand/docs/PORTING.md` и
-относящиеся к CRM пункты `PARITY.md`. Задания № 1–9 приняты; без
-воспроизводимого дефекта их код не меняется. Исходный коммит перед заданием —
-`b8ab19129aa936ce0e1821e57f872de3af4cc3bb`, кодовая принятая база —
-`2fa8a81e2a7c4242c10dca33870721ce32907dfa`. Источники: PORTING/PARITY SHA
-`3b945c3a289d9582eeab915b00d7271c4601b6e0`, макет SHA
-`e256bad819a456c07bc2b39baa459dde61288227`.
+Выполнены §§6.0, 6.10 и применимые проверки §6.11
+`Roses1s/rebrand/docs/PORTING.md` и CRM-пункты `PARITY.md`. Задания № 1–9 не
+пересматривались. Исходная вершина — `b8ab19129aa936ce0e1821e57f872de3af4cc3bb`,
+кодовая принятая база — `2fa8a81e2a7c4242c10dca33870721ce32907dfa`. PORTING/PARITY:
+SHA `3b945c3a289d9582eeab915b00d7271c4601b6e0`; закреплённый макет:
+`Roses1s/rebrand@e256bad819a456c07bc2b39baa459dde61288227`.
 
-`/crm2` реализован как защищённая переходная точка: после подтверждения
-`useMe` он ставит новому виду личное предпочтение фактического
-пользователя `crm.ui.<id>.v1` и с `replace` открывает настоящую `/crm`, сохраняя
-`search`, `view`, `board` и `hash`. При отсутствии выбора старый вид остаётся
-default; возврат доступен в меню профиля. Ожидание/ошибка профиля и отказ
-localStorage безопасны. `RequireAuth` передаёт полный внутренний
-`pathname + search + hash`; `LoginPage` принимает только same-origin root-relative
-возврат, отклоняя внешние/protocol-relative URL и `/login`. Политика
-авторизации и сервер не менялись.
+`/crm2` — защищённая переходная точка, не отдельная CRM: после успешного `useMe`
+выбирается `crm.ui.<фактический user id>.v1 = new` и с `replace` открывается
+живая `/crm`, сохраняя query и hash. Ошибка/повтор профиля и недоступное
+`localStorage` не меняют права и безопасно оставляют legacy. `RequireAuth`
+сохраняет `pathname + search + hash`; вход разрешает только same-origin
+root-relative адрес и отклоняет внешний, protocol-relative и `/login`.
+Legacy CRM сохранена; поиск по репозиторию не обнаружил отдельного неиспользуемого
+`/crm2` demo-прототипа, удалять было нечего. API, схемы, бизнес-правила,
+авторизация и production не менялись.
 
-Добавлены тесты реального роутера, перехода после входа, query/reload/Back/Forward,
-вида по умолчанию и выхода, профилей admin/manager и недоступности чужих данных,
-ошибки/повтора профиля и отказа хранилища. Визуальный Playwright-сценарий
-подготовлен на матрицу 2 вида × 2 темы × 6 ширин (1568/1280/1240/900/680/390) ×
-2 высоты (720/680), плюс сравнение с закреплённым макетом и стресс-снимок текста
-125%. При ширине ≤680 px фактический итоговый reference cascade оставляет
-доску CSS grid с колонкой 258 px (mobile stacking rule из `shell.css` ниже по
-порядку проигрывает более позднему `board.css`); CRM сохраняет горизонтальный
-flex-lane 258 px. Итоговый reference sidebar — 228 px при ≤900 px, CRM показывает
-drawer 288 px. Метрики это фиксируют; принятые задания 2/3 не перекраиваются.
+Добавлены проверки реального роутера и браузерных путей: login/logout, `/crm2`
+до/после входа, query/hash/reload/history, legacy default и обратный переключатель,
+admin/manager, отсутствие расширения доступа через `board`, ошибки профиля и
+хранилища. Playwright визуальная матрица: 2 вида × 2 темы × 6 ширин
+(1568/1280/1240/900/680/390) × 2 высоты (720/680), root font-size 125%, закреплённый
+макет; в артефакте — 48 CRM PNG + 24 reference PNG + 2 stress PNG и JSON с 49
+наборами метрик. Фактический итоговый каскад reference при ≤680 px оставляет
+CSS grid с треком 258 px (mobile rule из `shell.css` проигрывает более позднему
+`board.css`), CRM использует flex-row той же ширины. Reference sidebar — 228 px,
+CRM mobile drawer — 288 px при ≤900 px. Отличия зафиксированы, принятые задачи
+№ 2/3 без отдельного решения не менялись.
 
-Локально пройдены: `npm ci`, frontend lint/format/`tsc -b`, строгая проверка
-TypeScript E2E, Vitest **756 passed / 69 файлов** (85.28% statements, 83.27%
-branches, 87.60% lines), production build, `npm audit --audit-level=high` — 0
-уязвимостей. Backend Ruff/format/mypy, **227 passed / 8 skipped**, branch
-coverage 71%, оба `pip-audit`, SQLite `alembic upgrade head/check`; все успешно.
-Build сохраняет прежние предупреждения Rollup Zod `@PURE` и чанка >500 kB.
-Discovery: **49 Playwright-сценариев в 9 файлах**; локально браузер не запускается
-(Chromium отсутствует). Первый полный CI на SHA
-`dc9707f4a07413cbfa40220430b2ad80e10fff85` — [46594932318](https://github.com/Roses1s/crm/actions/runs/46594932318):
-**5/6 jobs прошли**, Playwright **47/49**. Там исправлены fixture-строка
-«чужая активная» и ширина reference sidebar 228 px (не ожиданные 268 px).
-Второй CI на SHA `9f4e296` — [46596061296](https://github.com/Roses1s/crm/actions/runs/46596061296):
-также **5/6 jobs**, Playwright **48/49**. Последняя ошибка подтвердила, что
-итоговый reference board остаётся CSS grid и при ≤680 px, несмотря на более
-раннее mobile stacking правило; проверка скорректирована по финальному
-каскаду. Третий CI на SHA `400fc5812ee243211ddf64feaabdf0e8c7196a5f` —
-[46597080409](https://github.com/Roses1s/crm/actions/runs/46597080409): также
-**5/6 jobs**, Playwright **48/49**. Остался timeout при переключении темы
-reference: предыдущая матрица оставила её на 390 px, где theme-кнопка скрыта.
-В тесте добавлен возврат reference к 1280×900 перед переключением; следующий
-CI ожидает отправки. Все три browser-run прерывались до JSON-матрицы, поэтому
-успешные финальные скриншоты/JSON, их просмотр, полный зелёный CI и owner
-acceptance пока не заявляются. Production не затронут; API/миграций/`crm2.*`
-demo-данных нет.
+Локально: frontend lint/format/`tsc -b`, строгая типизация E2E, полный Vitest
+**756 passed / 69 файлов** (85.28% statements, 83.27% branches, 87.60% lines),
+build и `npm audit --audit-level=high` (0 уязвимостей). Backend Ruff/format/mypy,
+**227 passed / 8 skipped**, branch coverage 71%, оба `pip-audit`, SQLite Alembic
+upgrade/check — успешно. Известные build-предупреждения Rollup о Zod `@PURE` и
+чанке >500 kB остались. Локального Chromium нет, поэтому Playwright выполнялся
+в CI.
 
-Следующее: отправить последнее исправление, дождаться полного CI, получить
-успешные browser-артефакты и действительно просмотреть снимки и JSON, завершить
-применимый PARITY/§6.11; затем обновить документацию и штатно пересобрать
-`SNAPSHOT.md`. Не обходить известный старый TLS-сбой Docker на SHA `b8ab191`
-(`curl 35` при загрузке ключа PostgreSQL); на всех трёх запусках задания № 10
-Docker прошёл. Push только в `arena/900b2a73-crm`.
+После трёх исправительных прогонов на SHA `dc9707f`, `9f4e296` и `400fc58`
+полный GitHub Actions на кодовом SHA `e153d0494a3a6fdb325029bbea00fe72d1e05f5e`
+— [46599885758](https://github.com/Roses1s/crm/actions/runs/46599885758) — прошёл
+**6/6 jobs**; Chromium/Playwright — **49 passed (5.4m)**. Успешный artifact
+`playwright-browser-report` (**6,084,700 bytes**) опубликован в этом run; в нём
+снимки и `task10-visual-matrix.json`. Сам набор изображений здесь вручную не
+просматривался: это не заменяется сборкой/HTTP-ответом или геометрическими
+assertion-ами. Визуальная приёмка владельца остаётся явным следующим шагом;
+production не затрагивался.
 
 ## Задание № 8 — администрирование (принято владельцем)
 

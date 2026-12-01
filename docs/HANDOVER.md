@@ -3,7 +3,7 @@
 Ветка сессии: `arena/900b2a73-crm`, ответвлена от коммита `c3816ee` ветки
 `arena/6351b53b-crm`.
 
-## Задание № 10 — в работе
+## Задание № 10 — технически выполнено; визуальная приёмка владельца ожидается
 
 Владелец согласовал работу по §§6.0, 6.10 и 6.11 `Roses1s/rebrand/docs/PORTING.md`.
 Работаем только в `arena/900b2a73-crm`; задания № 1–9 приняты и не
@@ -24,8 +24,8 @@ pytest с покрытием (порог 70%, результат предыду�
 прошли. Установленного локального Chromium нет. Текущий CI коммита документов
 № 9 — [46586022898](https://github.com/Roses1s/crm/actions/runs/46586022898):
 5/6 jobs, Playwright 45 passed без flaky; Docker остановился на загрузке ключа
-PostgreSQL (`curl 35`), повтор/dispatch недоступны. Полный зелёный CI на SHA № 10
-остаётся обязательным; известный TLS-сбой не обходить.
+PostgreSQL (`curl 35`), повтор/dispatch тогда были недоступны. Ошибку не обходили;
+последующий полный зелёный CI на задаче № 10 записан ниже.
 
 **Реализовано в текущей сессии:** защищённый `/crm2` ждёт успешный профиль
 `useMe`, записывает только `crm.ui.<фактический id>.v1 = new` через общий
@@ -47,38 +47,30 @@ legacy/new и всех шести ширин × высот 720/680; отдель
 использует flex-row с такой же шириной 258px. Итоговый reference sidebar — 228px
 при `≤900px`, CRM показывает drawer 288px.
 
-Первый полный GitHub Actions run на SHA `dc9707f4a07413cbfa40220430b2ad80e10fff85`
-— [46594932318](https://github.com/Roses1s/crm/actions/runs/46594932318): **5/6
-jobs прошли**, browser — **47/49**. Исправлены имя fixture («чужая активная»)
-и конечная ширина reference sidebar (228px). Второй run на SHA `9f4e296` —
-[46596061296](https://github.com/Roses1s/crm/actions/runs/46596061296): также
-**5/6 jobs**, browser — **48/49**. Последняя ошибка подтвердила grid-layout
-reference на узкой ширине; assertion приведён к итоговому каскаду. Третий run
-на SHA `400fc58` — [46597080409](https://github.com/Roses1s/crm/actions/runs/46597080409):
-также **5/6 jobs**, browser — **48/49**; последняя попытка ждала тему-кнопку на
-390px, где она скрыта. Reference viewport теперь возвращается к 1280×900 перед
-переключением темы. Все три browser-run завершились до JSON-матрицы; финальные
-screenshots, просмотр и визуальная приёмка владельца пока не заявляются.
-Следующий CI на этом последнем исправлении ожидает отправки.
+Три корректирующих CI-прогона выявили и устранили неточные test expectations
+(fixture label, итоговый reference cascade) и скрытый на мобильной ширине theme
+control. После сброса reference viewport к 1280×900 полный CI на кодовом SHA
+`e153d0494a3a6fdb325029bbea00fe72d1e05f5e` —
+[46599885758](https://github.com/Roses1s/crm/actions/runs/46599885758) — завершился
+**6/6 jobs успешно**; browser — **49 passed (5.4m)**. Артефакт
+`playwright-browser-report` опубликован (6,084,700 bytes): 74 PNG-скриншота и
+`task10-visual-matrix.json` с 49 наборами метрик. Ручной просмотр скриншотов и
+визуальная приёмка владельца отдельно не проводились и не заявляются.
 
-Локально после изменений: `npm ci`; frontend lint/format/`tsc -b`, строгая
-проверка TypeScript для E2E, полный Vitest — **756 passed / 69 файлов**,
-85.28% statements / 83.27% branches / 87.60% lines, production build и
-`npm audit --audit-level=high` (0 уязвимостей). E2E discovery — **49 тестов в 9
-файлах**. Локально Chromium отсутствует; три CI browser run завершились
-47/49, 48/49 и 48/49 соответственно, подробности — выше. Backend Ruff,
-формат, mypy, **227 passed / 8 skipped**, branch coverage 71%, оба `pip-audit`,
-SQLite `alembic upgrade head/check` прошли. Build сохраняет предупреждения
-Rollup о Zod `@PURE` и чанке >500 kB. API, миграции, demo-данные, `crm2.*`,
-production и задания № 1–9 не изменены.
+Локально: `npm ci`, frontend lint/format/`tsc -b`, строгая проверка TypeScript
+E2E, полный Vitest **756 passed / 69 файлов** (85.28% statements, 83.27%
+branches, 87.60% lines), production build, `npm audit --audit-level=high` (0
+уязвимостей), snapshot check и diff check. Backend Ruff/format/mypy, **227 passed
+/ 8 skipped**, branch coverage 71%, оба `pip-audit`, SQLite `alembic upgrade
+head/check` прошли. Сохраняются build-предупреждения Rollup о Zod `@PURE` и чанке
+>500 kB. Локального Chromium нет; CI discovery/run нашёл и прошёл все 49 сценариев.
+В репозитории нет отдельного неиспользуемого CRM2 demo-прототипа; legacy `/crm`
+оставлена рабочей. API, миграции, permissions, demo seed и production не менялись.
 
-Осталось: закоммитить последнее исправление и отправить только в
-`arena/900b2a73-crm`, дождаться полного CI на новом SHA, получить успешно
-сформированные screenshot/JSON-артефакты и действительно просмотреть их;
-затем обновить документацию/SNAPSHOT и выполнить финальные diff-проверки.
-Все три CI задания № 10 прошли 5/6 jobs; только browser job не прошёл, Docker
-и остальные проверки успешны. Более ранний TLS-сбой Docker (`curl 35` при
-загрузке ключа PostgreSQL) не обходить, если повторится — назвать блокером.
+Завершено: `docs/STATUS.md`, `PROJECT.md`, `HANDOVER.md` и штатный
+`SNAPSHOT.md` обновлены; screenshot-артефакт опубликован по run link выше.
+Остаётся только ручное открытие/просмотр владельцем и решение о визуальной
+приёмке. Это задание не включает production deploy.
 
 ## Задание № 9 — принято технически (независимая приёмка завершена)
 
