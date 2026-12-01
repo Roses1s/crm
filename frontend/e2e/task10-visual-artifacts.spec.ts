@@ -44,6 +44,342 @@ type VisualMetrics = {
   firstStage: string;
   theme: string;
 };
+type SurfaceBox = VisualBox & {
+  x: number;
+  y: number;
+  scrollWidth: number;
+  clientWidth: number;
+};
+type SurfaceMetrics = {
+  viewport: { width: number; height: number };
+  documentWidth: number;
+  bodyWidth: number;
+  rootFontSize: string;
+  shell: SurfaceBox | null;
+  sidebar: SurfaceBox | null;
+  topbar: SurfaceBox | null;
+  region: SurfaceBox | null;
+  rowCount: number;
+  itemCount: number;
+  title: string;
+  theme: string;
+};
+type SurfaceSetup = "none" | "lead-list" | "customers-tiles" | "customers-table";
+type SurfaceId =
+  | "lead-list"
+  | "lead-record"
+  | "customers-tiles"
+  | "customers-table"
+  | "shipments-list"
+  | "shipment-record"
+  | "accounting"
+  | "admin-users"
+  | "admin-accountants"
+  | "admin-security";
+type TextClipping = {
+  tag: string;
+  className: string;
+  text: string;
+  client: [number, number];
+  scroll: [number, number];
+  overflow: [string, string];
+};
+type SurfaceSpec = {
+  id: SurfaceId;
+  crmPath: string;
+  referencePath: string;
+  crmReady: string;
+  referenceReady: string;
+  crmRegion: string;
+  referenceRegion: string;
+  setup: SurfaceSetup;
+  card: boolean;
+  crmTextSelectors: string[];
+  referenceTextSelectors: string[];
+  dataNote: string;
+};
+type TextScaleResult = {
+  scale: number;
+  rootFontSizeBefore: string;
+  rootFontSizeAfter: string;
+  scaledElementCount: number;
+  samples: { selector: string; before: string; after: string }[];
+};
+type PairedSurfaceCase = {
+  surface: SurfaceId;
+  viewport: { width: number; height: number };
+  textScale: 1 | 1.25;
+  metrics: { crm: SurfaceMetrics; reference: SurfaceMetrics };
+  geometryDelta: ReturnType<typeof geometryDelta>;
+  textScaleMetrics?: { crm: TextScaleResult; reference: TextScaleResult };
+  clippedText?: { crm: TextClipping[]; reference: TextClipping[] };
+  dataNote: string;
+};
+
+const SCREEN_VIEWPORTS = [
+  { width: 1568, height: 720 },
+  { width: 1280, height: 720 },
+  { width: 1240, height: 720 },
+  { width: 900, height: 720 },
+  { width: 680, height: 720 },
+  { width: 390, height: 720 },
+] as const;
+const TEXT_STRESS_VIEWPORTS = [
+  { width: 1280, height: 680 },
+  { width: 390, height: 680 },
+] as const;
+const TEXT_CLIP_CHECK_SELECTORS = [
+  "button",
+  "a",
+  "label",
+  "h1",
+  "h2",
+  "h3",
+  "p",
+  "[role='button']",
+  "[role='tab']",
+  "[role='status']",
+  "[role='alert']",
+] as const;
+
+const PAIRED_SURFACES: readonly SurfaceSpec[] = [
+  {
+    id: "lead-list",
+    crmPath: "/crm?view=list",
+    referencePath: "/crm",
+    crmReady: ".crm-lead-list__table",
+    referenceReady: ".leads-table",
+    crmRegion: ".crm-lead-list",
+    referenceRegion: ".table-wrap",
+    setup: "lead-list",
+    card: false,
+    crmTextSelectors: [
+      ".nv-control-panel__title",
+      ".crm-lead-list__group-name",
+      ".crm-lead-list__more",
+    ],
+    referenceTextSelectors: [".topbar__title", ".list-group__name", ".leads-table th"],
+    dataNote:
+      "CRM использует изолированный E2E-набор из 161 лида и принятую таблицу из восьми столбцов; в закреплённом макете — статические демонстрационные записи и дополнительные поля. Значения и число строк различаются по данным и не являются целью попиксельного совпадения.",
+  },
+  {
+    id: "lead-record",
+    crmPath: "/crm/leads/161",
+    referencePath: "/crm/leads/1",
+    crmReady: ".crm-lead-workspace--new",
+    referenceReady: ".lead-layout",
+    crmRegion: ".crm-lead-workspace--new",
+    referenceRegion: ".lead-layout",
+    setup: "none",
+    card: true,
+    crmTextSelectors: [
+      ".crm-lead-record-header__title",
+      ".crm-lead-record-header__meta",
+      ".crm-lead-record-header__button",
+      ".crm-lead-stagebar button",
+      ".crm-lead-form-group--new label",
+    ],
+    referenceTextSelectors: [
+      ".lead-head__title",
+      ".lead-head__meta",
+      ".lead-stagebar button",
+      ".lead-form label",
+    ],
+    dataNote:
+      "Обе страницы открывают карточку лида, но тестовый набор CRM и статический макет содержат разные значения, историю и вложения. Сверяется раскладка формы и ленты, а не пиксели записей.",
+  },
+  {
+    id: "customers-tiles",
+    crmPath: "/customers",
+    referencePath: "/customers",
+    crmReady: ".crm-customer-tile--new",
+    referenceReady: ".client-tile",
+    crmRegion: ".crm-customers-page--new",
+    referenceRegion: ".client-tiles-wrap",
+    setup: "customers-tiles",
+    card: false,
+    crmTextSelectors: [
+      ".nv-control-panel__title",
+      ".crm-customers-filter button",
+      ".crm-customer-tile__name--new",
+      ".crm-customer-tile__inn--new",
+      ".crm-customer-tile__seller-name--new",
+    ],
+    referenceTextSelectors: [
+      ".topbar__title",
+      ".client-tile__name",
+      ".client-tile__inn",
+      ".client-tile__owner",
+    ],
+    dataNote:
+      "CRM использует реальные записи тестовой базы и серверное поле can_open; в макете другие примеры. Фильтры CRM: «Все / Активные / Проигранные», макета: «Все / Мои / Проигранные». Фильтр «Мои» не подменяет серверный фильтр активных клиентов.",
+  },
+  {
+    id: "customers-table",
+    crmPath: "/customers",
+    referencePath: "/customers",
+    crmReady: ".crm-customers-table",
+    referenceReady: ".table-wrap table",
+    crmRegion: ".crm-customers-table-wrap",
+    referenceRegion: ".table-wrap",
+    setup: "customers-table",
+    card: false,
+    crmTextSelectors: [
+      ".nv-control-panel__title",
+      ".crm-customers-filter button",
+      ".crm-customers-table thead th",
+      ".crm-customers-table__company-link",
+    ],
+    referenceTextSelectors: [".topbar__title", ".table-wrap th", ".cell-company__name"],
+    dataNote:
+      "CRM использует реальные записи тестовой базы и серверное поле can_open; в макете другие примеры. Фильтры CRM: «Все / Активные / Проигранные», макета: «Все / Мои / Проигранные». Фильтр «Мои» не подменяет серверный фильтр активных клиентов.",
+  },
+  {
+    id: "shipments-list",
+    crmPath: "/shipments",
+    referencePath: "/shipments",
+    crmReady: ".crm-shipments-table--new",
+    referenceReady: ".shipments-table",
+    crmRegion: ".crm-shipments-table-wrap",
+    referenceRegion: ".table-wrap",
+    setup: "none",
+    card: false,
+    crmTextSelectors: [
+      ".nv-control-panel__title",
+      ".crm-shipments-status-filter__chip",
+      ".crm-shipments-table thead th",
+      ".crm-shipments-table__status",
+    ],
+    referenceTextSelectors: [".topbar__title", ".shipments-table th", ".shipments-table .status"],
+    dataNote:
+      "CRM показывает заявки из тестовой PostgreSQL-базы и серверные итоги; в закреплённом макете — демонстрационные заявки и локальные итоги. Количество, даты, номера и суммы закономерно различаются.",
+  },
+  {
+    id: "shipment-record",
+    crmPath: "/shipments/161",
+    referencePath: "/shipments/148",
+    crmReady: ".crm-shipment-record-header--new",
+    referenceReady: ".ship-grid",
+    crmRegion: ".crm-lead-workspace--new",
+    referenceRegion: ".ship-grid",
+    setup: "none",
+    card: true,
+    crmTextSelectors: [
+      ".crm-shipment-record-header__status",
+      ".crm-lead-record-header__button",
+      ".crm-lead-stagebar button",
+      ".crm-shipment-form-group--new",
+      ".crm-shipment-order-lines__total-label--new",
+    ],
+    referenceTextSelectors: [
+      ".lead-head__title",
+      ".lead-head__meta",
+      ".ship-group .card__title",
+      ".lead-field__label",
+    ],
+    dataNote:
+      "Тестовая заявка CRM PW-161 и заявка 148 в макете заполнены по-разному. Парные скриншоты сверяют те же области формы; значения, статусы, суммы и события ленты не должны совпадать.",
+  },
+  {
+    id: "accounting",
+    crmPath: "/accounting",
+    referencePath: "/accounting",
+    crmReady: "[data-accounting-page] .accounting-new-view__grid",
+    referenceReady: ".kpi-grid",
+    crmRegion: ".accounting-new-view__card",
+    referenceRegion: ".card",
+    setup: "none",
+    card: false,
+    crmTextSelectors: [
+      ".accounting-new-view__notice-title",
+      ".accounting-new-view__notice-description",
+      ".accounting-new-view__preview-title",
+      ".accounting-new-view__preview-caption",
+    ],
+    referenceTextSelectors: [
+      ".topbar__title",
+      ".card__title",
+      ".card__sub",
+      ".kpi__label",
+      ".kpi__foot",
+    ],
+    dataNote:
+      "В обеих версиях бухгалтерские операции не подключены. CRM показывает только пять согласованных статичных блоков; подписи и иллюстрации макета могут отличаться, API и бухгалтерских данных нет.",
+  },
+  {
+    id: "admin-users",
+    crmPath: "/admin/users",
+    referencePath: "/admin",
+    crmReady: ".nv-admin-table--users",
+    referenceReady: ".admin-content table",
+    crmRegion: ".nv-admin-page__layout",
+    referenceRegion: ".admin-layout",
+    setup: "none",
+    card: false,
+    crmTextSelectors: [
+      ".nv-admin-panel__heading h2",
+      ".nv-admin-panel__subtitle",
+      ".nv-admin-action",
+    ],
+    referenceTextSelectors: [
+      ".topbar__title",
+      ".admin-nav__item",
+      ".admin-content th",
+      ".admin-content td",
+    ],
+    dataNote:
+      "CRM загружает трёх пользователей тестовой базы, макет показывает статические примеры. Сводка KPI, имеющаяся только в макете, исключена по принятому решению J11.",
+  },
+  {
+    id: "admin-accountants",
+    crmPath: "/admin/accountants",
+    referencePath: "/admin?section=accountants",
+    crmReady: ".nv-admin-table--accountants",
+    referenceReady: ".admin-content table",
+    crmRegion: ".nv-admin-page__layout",
+    referenceRegion: ".admin-layout",
+    setup: "none",
+    card: false,
+    crmTextSelectors: [
+      ".nv-admin-panel__heading h2",
+      ".nv-admin-panel__subtitle",
+      ".nv-admin-action",
+    ],
+    referenceTextSelectors: [
+      ".topbar__title",
+      ".admin-nav__item",
+      ".admin-content th",
+      ".admin-content td",
+    ],
+    dataNote:
+      "В изолированной базе CRM нет бухгалтеров, в макете есть статические примеры. Переключатели счетов и банка, имеющиеся только в макете, исключены по принятому решению J12.",
+  },
+  {
+    id: "admin-security",
+    crmPath: "/admin/security",
+    referencePath: "/admin?section=security",
+    crmReady: ".nv-admin-security",
+    referenceReady: ".admin-content",
+    crmRegion: ".nv-admin-page__layout",
+    referenceRegion: ".admin-layout",
+    setup: "none",
+    card: false,
+    crmTextSelectors: [
+      ".nv-admin-security__title",
+      ".nv-admin-security__note",
+      ".nv-admin-security__heading h2",
+      ".nv-admin-backup-item__name",
+    ],
+    referenceTextSelectors: [
+      ".topbar__title",
+      ".admin-nav__item",
+      ".admin-content h2",
+      ".admin-content th",
+    ],
+    dataNote:
+      "CRM загружает данные из изолированного тестового backend, макет — статические примеры. Двухфакторный вход и управление сессиями, имеющиеся только в макете, исключены по решению J13; значения бэкапов и попыток входа не сравниваются попиксельно.",
+  },
+];
 
 async function ensureProfileMenu(page: Page, open: boolean) {
   const button = page.getByRole("button", { name: "Меню профиля" });
@@ -165,9 +501,379 @@ async function readVisualMetrics(page: Page, reference: boolean): Promise<Visual
   }, reference);
 }
 
+async function setPressed(locator: ReturnType<Page["locator"]>, enabled: boolean) {
+  const expected = String(enabled);
+  if ((await locator.getAttribute("aria-pressed")) !== expected) await locator.click();
+  await expect(locator).toHaveAttribute("aria-pressed", expected);
+}
+
+async function preparePairedSurface(page: Page, referencePage: Page, surface: SurfaceSpec) {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(surface.crmPath);
+  await expect(page.locator(".crm-app-shell")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+
+  await referencePage.setViewportSize({ width: 1280, height: 900 });
+  await referencePage.goto(`${DESIGN_REFERENCE_URL}${surface.referencePath}`);
+  await expect(referencePage.locator(".app")).toBeVisible();
+  await setReferenceTheme(referencePage, "dark");
+
+  if (surface.setup === "lead-list") {
+    await setPressed(referencePage.locator('.view-switch button[title="Список"]'), true);
+  } else if (surface.setup === "customers-tiles" || surface.setup === "customers-table") {
+    await expect(page.locator(".crm-customers-page--new")).toBeVisible();
+    const layout = surface.setup === "customers-table" ? "table" : "tiles";
+    const label = layout === "table" ? "Таблица" : "Плитки";
+    const crmToggle = page
+      .getByRole("group", { name: "Представление клиентов" })
+      .getByRole("button", { name: label });
+    const referenceToggle = referencePage.locator(`.view-switch button[title="${label}"]`);
+    await expect(crmToggle).toBeVisible();
+    await expect(referenceToggle).toBeVisible();
+    await setPressed(crmToggle, layout === "table");
+    await setPressed(referenceToggle, layout === "table");
+  }
+
+  await expect(page.locator(surface.crmReady)).toBeVisible();
+  await expect(referencePage.locator(surface.referenceReady)).toBeVisible();
+
+  switch (surface.id) {
+    case "lead-list":
+      await expect(page.locator(".crm-lead-list__row").first()).toBeVisible();
+      await expect(referencePage.locator(".leads-table tbody tr").first()).toBeVisible();
+      break;
+    case "lead-record":
+      await expect(page.getByRole("textbox", { name: "Название лида" })).toHaveValue(
+        "Тестовый клиент 161",
+      );
+      break;
+    case "customers-tiles":
+      await expect(page.locator(".crm-customer-tile--new").first()).toBeVisible();
+      await expect(
+        referencePage.locator(".client-tile:not(.client-tile--skeleton)").first(),
+      ).toBeVisible();
+      break;
+    case "customers-table":
+      await expect(page.locator(".crm-customers-table tbody tr").first()).toBeVisible();
+      await expect(referencePage.locator(".table-wrap .cell-company__name").first()).toBeVisible();
+      break;
+    case "shipments-list":
+      await expect(page.getByRole("link", { name: "PW-161" })).toBeVisible();
+      await expect(referencePage.locator(".shipments-table a.table-link").first()).toBeVisible();
+      break;
+    case "shipment-record":
+      await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("PW-161");
+      await expect(referencePage.locator(".ship-grid")).toBeVisible();
+      break;
+    case "accounting":
+      await expect(page.locator("[data-accounting-preview]")).toHaveCount(5);
+      await expect(referencePage.locator(".kpi-grid .kpi")).toHaveCount(5);
+      break;
+    case "admin-users":
+      await expect(page.locator('[data-admin-table="users"] tbody tr').first()).toBeVisible();
+      await expect(referencePage.locator(".admin-content tbody tr").first()).toBeVisible();
+      break;
+    case "admin-accountants":
+      await expect(page.locator('[data-admin-table="accountants"] tbody tr').first()).toBeVisible();
+      await expect(page.locator('[data-admin-table="accountants"] tbody')).not.toContainText(
+        "Загрузка бухгалтеров",
+      );
+      await expect(referencePage.locator(".admin-content tbody tr").first()).toBeVisible();
+      break;
+    case "admin-security":
+      await expect(page.locator('[data-admin-table="attempts"] tbody')).not.toContainText(
+        "Загрузка попыток входа",
+      );
+      await expect(page.locator(".nv-admin-security__query-status")).toHaveCount(0);
+      await expect(referencePage.locator(".admin-content")).toContainText("Бэкапы");
+      break;
+  }
+}
+
+async function readSurfaceMetrics(
+  page: Page,
+  isReference: boolean,
+  regionSelector: string,
+): Promise<SurfaceMetrics> {
+  return page.evaluate(
+    ({ reference, selector }) => {
+      const box = (query: string): SurfaceBox | null => {
+        const element = document.querySelector<HTMLElement>(query);
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          x: Math.round(rect.x * 100) / 100,
+          y: Math.round(rect.y * 100) / 100,
+          width: Math.round(rect.width * 100) / 100,
+          height: Math.round(rect.height * 100) / 100,
+          background: style.backgroundColor,
+          gap: style.columnGap,
+          display: style.display,
+          flexDirection: style.flexDirection,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        };
+      };
+      const region = document.querySelector<HTMLElement>(selector);
+      if (!region) throw new Error(`Не найден блок для сравнения: ${selector}`);
+      const titleSelector = reference
+        ? ".topbar__title"
+        : ".nv-control-panel__title, .nv-admin-page__breadcrumb";
+      const theme = reference
+        ? (document.documentElement.dataset.theme ?? "light")
+        : document.documentElement.classList.contains("dark")
+          ? "dark"
+          : "light";
+      return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        rootFontSize: getComputedStyle(document.documentElement).fontSize,
+        shell: box(reference ? ".app" : ".crm-app-shell"),
+        sidebar: box(reference ? ".sidebar" : ".nv-shell-sidebar"),
+        topbar: box(reference ? ".topbar" : ".nv-shell-topbar-user"),
+        region: box(selector),
+        rowCount: region.querySelectorAll("tbody tr").length,
+        itemCount: region.querySelectorAll(
+          ".crm-customer-tile--new, .client-tile, [data-accounting-preview]",
+        ).length,
+        title: document.querySelector(titleSelector)?.textContent?.trim() ?? "",
+        theme,
+      };
+    },
+    { reference: isReference, selector: regionSelector },
+  );
+}
+
+async function apply125TextScale(page: Page, selectors: string[]): Promise<TextScaleResult> {
+  const result = await page.evaluate(async (sampleSelectors) => {
+    const scale = 1.25;
+    const root = document.documentElement;
+    const rootMarker = "data-task10-root-font-before";
+    const textMarker = "data-task10-font-before";
+    const rootFontSizeBefore = root.getAttribute(rootMarker) ?? getComputedStyle(root).fontSize;
+    root.setAttribute(rootMarker, rootFontSizeBefore);
+
+    const textElements = Array.from(document.body.querySelectorAll<HTMLElement>("*"))
+      .filter((element) => {
+        if (element.closest("svg, script, style")) return false;
+        const hasText =
+          Boolean(element.textContent?.trim()) || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName);
+        return hasText && Number.parseFloat(getComputedStyle(element).fontSize) > 0;
+      })
+      .map((element) => {
+        const beforeText = element.getAttribute(textMarker) ?? getComputedStyle(element).fontSize;
+        element.setAttribute(textMarker, beforeText);
+        return { element, before: Number.parseFloat(beforeText) };
+      });
+
+    root.style.setProperty("font-size", "125%", "important");
+    for (const { element, before } of textElements) {
+      element.style.setProperty("font-size", `${before * scale}px`, "important");
+    }
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+
+    const samples = sampleSelectors.flatMap((selector) => {
+      const element = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
+        (candidate) => candidate.getBoundingClientRect().width > 0,
+      );
+      if (!element) return [];
+      const before = element.getAttribute(textMarker);
+      if (!before) return [];
+      return [
+        {
+          selector,
+          before,
+          after: getComputedStyle(element).fontSize,
+        },
+      ];
+    });
+    return {
+      scale,
+      rootFontSizeBefore,
+      rootFontSizeAfter: getComputedStyle(root).fontSize,
+      scaledElementCount: textElements.length,
+      samples,
+    };
+  }, selectors);
+
+  expect(Number.parseFloat(result.rootFontSizeAfter)).toBeCloseTo(
+    Number.parseFloat(result.rootFontSizeBefore) * 1.25,
+    1,
+  );
+  expect(result.scaledElementCount).toBeGreaterThan(0);
+  expect(result.samples.length).toBeGreaterThan(0);
+  for (const sample of result.samples) {
+    expect(Number.parseFloat(sample.after)).toBeCloseTo(Number.parseFloat(sample.before) * 1.25, 1);
+  }
+  return result;
+}
+
+async function readTextClipping(page: Page, sampleSelectors: string[]): Promise<TextClipping[]> {
+  return page.evaluate(
+    ({ semanticSelectors, visualSelectors }) => {
+      const selectors = [...semanticSelectors, ...visualSelectors];
+      const elements = new Set(
+        selectors.flatMap((selector) =>
+          Array.from(document.querySelectorAll<HTMLElement>(selector)),
+        ),
+      );
+      return Array.from(elements)
+        .flatMap((element) => {
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          if (
+            rect.width === 0 ||
+            rect.height === 0 ||
+            style.display === "none" ||
+            style.visibility === "hidden"
+          ) {
+            return [];
+          }
+          const clamp = style.getPropertyValue("-webkit-line-clamp");
+          const intentionalEllipsis =
+            style.textOverflow === "ellipsis" ||
+            (clamp !== "" && clamp !== "none" && clamp !== "0");
+          if (intentionalEllipsis) return [];
+          const clipsHorizontally =
+            ["hidden", "clip"].includes(style.overflowX) &&
+            element.scrollWidth > element.clientWidth + 1;
+          const clipsVertically =
+            ["hidden", "clip"].includes(style.overflowY) &&
+            element.scrollHeight > element.clientHeight + 1;
+          if (!clipsHorizontally && !clipsVertically) return [];
+          return [
+            {
+              tag: element.tagName.toLowerCase(),
+              className: typeof element.className === "string" ? element.className : "",
+              text: element.textContent?.replace(/\s+/g, " ").trim().slice(0, 90) ?? "",
+              client: [element.clientWidth, element.clientHeight] as [number, number],
+              scroll: [element.scrollWidth, element.scrollHeight] as [number, number],
+              overflow: [style.overflowX, style.overflowY] as [string, string],
+            },
+          ];
+        })
+        .slice(0, 8);
+    },
+    { semanticSelectors: [...TEXT_CLIP_CHECK_SELECTORS], visualSelectors: sampleSelectors },
+  );
+}
+
+function geometryDelta(crm: SurfaceMetrics, reference: SurfaceMetrics) {
+  const delta = (left: SurfaceBox | null, right: SurfaceBox | null, key: "width" | "height") =>
+    left && right ? Math.round((left[key] - right[key]) * 100) / 100 : null;
+  return {
+    shellWidth: delta(crm.shell, reference.shell, "width"),
+    sidebarWidth: delta(crm.sidebar, reference.sidebar, "width"),
+    topbarHeight: delta(crm.topbar, reference.topbar, "height"),
+    regionWidth: delta(crm.region, reference.region, "width"),
+    regionHeight: delta(crm.region, reference.region, "height"),
+  };
+}
+
+async function capturePairedSurfaceMatrix(
+  page: Page,
+  referencePage: Page,
+  testInfo: TestInfo,
+): Promise<PairedSurfaceCase[]> {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/crm");
+  await expect(page.locator(".crm-app-shell")).toBeVisible();
+  await setProfileSwitch(page, "Новый вид", true);
+  await ensureProfileMenu(page, false);
+  await setProfileSwitch(page, "Тёмный режим", true);
+  await ensureProfileMenu(page, false);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+
+  await referencePage.setViewportSize({ width: 1280, height: 900 });
+  await referencePage.goto(`${DESIGN_REFERENCE_URL}/crm`);
+  await expect(referencePage.locator(".app")).toBeVisible();
+  await setReferenceTheme(referencePage, "dark");
+
+  const cases: PairedSurfaceCase[] = [];
+  for (const surface of PAIRED_SURFACES) {
+    await preparePairedSurface(page, referencePage, surface);
+    const standardViewports = surface.card
+      ? [...SCREEN_VIEWPORTS, ...TEXT_STRESS_VIEWPORTS]
+      : [...SCREEN_VIEWPORTS];
+
+    for (const viewport of standardViewports) {
+      await page.setViewportSize(viewport);
+      await referencePage.setViewportSize(viewport);
+      const suffix = `${viewport.width}x${viewport.height}-100`;
+      await capture(page, testInfo, `surface-${surface.id}-crm-${suffix}`);
+      await capture(referencePage, testInfo, `surface-${surface.id}-reference-${suffix}`, false);
+      const crmMetrics = await readSurfaceMetrics(page, false, surface.crmRegion);
+      const referenceMetrics = await readSurfaceMetrics(
+        referencePage,
+        true,
+        surface.referenceRegion,
+      );
+      expect(crmMetrics.viewport).toEqual(referenceMetrics.viewport);
+      expect(crmMetrics.theme).toBe("dark");
+      expect(referenceMetrics.theme).toBe("dark");
+      cases.push({
+        surface: surface.id,
+        viewport,
+        textScale: 1,
+        metrics: { crm: crmMetrics, reference: referenceMetrics },
+        geometryDelta: geometryDelta(crmMetrics, referenceMetrics),
+        dataNote: surface.dataNote,
+      });
+    }
+
+    for (const viewport of TEXT_STRESS_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await referencePage.setViewportSize(viewport);
+      const crmTextScale = await apply125TextScale(page, surface.crmTextSelectors);
+      const referenceTextScale = await apply125TextScale(
+        referencePage,
+        surface.referenceTextSelectors,
+      );
+      const suffix = `${viewport.width}x${viewport.height}-text-125`;
+      await capture(page, testInfo, `surface-${surface.id}-crm-${suffix}`);
+      await capture(referencePage, testInfo, `surface-${surface.id}-reference-${suffix}`, false);
+      const crmClipping = await readTextClipping(page, surface.crmTextSelectors);
+      const referenceClipping = await readTextClipping(
+        referencePage,
+        surface.referenceTextSelectors,
+      );
+      expect(
+        crmClipping,
+        `Обрезанный текст CRM на экране ${surface.id} при ${viewport.width}px и увеличении 125%`,
+      ).toEqual([]);
+      const crmMetrics = await readSurfaceMetrics(page, false, surface.crmRegion);
+      const referenceMetrics = await readSurfaceMetrics(
+        referencePage,
+        true,
+        surface.referenceRegion,
+      );
+      expect(crmMetrics.viewport).toEqual(referenceMetrics.viewport);
+      expect(crmMetrics.theme).toBe("dark");
+      expect(referenceMetrics.theme).toBe("dark");
+      cases.push({
+        surface: surface.id,
+        viewport,
+        textScale: 1.25,
+        metrics: { crm: crmMetrics, reference: referenceMetrics },
+        geometryDelta: geometryDelta(crmMetrics, referenceMetrics),
+        textScaleMetrics: { crm: crmTextScale, reference: referenceTextScale },
+        clippedText: { crm: crmClipping, reference: referenceClipping },
+        dataNote: surface.dataNote,
+      });
+    }
+  }
+  return cases;
+}
+
 test("артефакты и геометрическая сверка CRM с закреплённым макетом", async ({ page }, testInfo) => {
   test.skip(!DESIGN_REFERENCE_URL, "Сервер закреплённого макета настраивает browser job CI");
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
 
   // Сам переход /crm2 проходит настоящий RequireAuth и после входа оставляет
   // человека на живой /crm, выбрав его профильный вид.
@@ -228,7 +934,7 @@ test("артефакты и геометрическая сверка CRM с з�
       else await expect(page.locator("html")).not.toHaveClass(/dark/);
 
       if (view === "new") {
-        // The previous viewport matrix ends at 390px, where the theme control is hidden.
+        // Предыдущая матрица заканчивается на 390 px, где переключатель темы скрыт.
         await referencePage.setViewportSize({ width: 1280, height: 900 });
         await setReferenceTheme(referencePage, theme);
       }
@@ -259,11 +965,11 @@ test("артефакты и геометрическая сверка CRM с з�
             expect(referenceMetrics.sidebar?.width).toBe(228);
           } else {
             expect(crmMetrics.sidebar?.width).toBe(288);
-            // compact.css is loaded after the reference's mobile shell rule and wins the cascade.
+            // compact.css подключается позже мобильного правила оболочки макета и побеждает в каскаде.
             expect(referenceMetrics.sidebar?.width).toBe(228);
           }
-          // Final CSS order leaves the reference board as a 258px-column grid,
-          // including narrow widths; CRM keeps the same lane width in a flex row.
+          // Итоговый порядок CSS оставляет доску макета сеткой с колонкой 258 px,
+          // в том числе на узких экранах; CRM сохраняет такую ширину в flex-ряду.
           expect(referenceMetrics.column?.width).toBe(258);
           expect(referenceMetrics.board?.display).toBe("grid");
           expect(crmMetrics.board?.display).toBe("flex");
@@ -297,23 +1003,40 @@ test("артефакты и геометрическая сверка CRM с з�
     },
   });
 
+  const pairedSurfaceCases = await capturePairedSurfaceMatrix(page, referencePage, testInfo);
+  const expectedSurfaceCaseCount = PAIRED_SURFACES.reduce(
+    (count, surface) =>
+      count +
+      SCREEN_VIEWPORTS.length +
+      (surface.card ? TEXT_STRESS_VIEWPORTS.length : 0) +
+      TEXT_STRESS_VIEWPORTS.length,
+    0,
+  );
+  expect(pairedSurfaceCases).toHaveLength(expectedSurfaceCaseCount);
   expect([...externalFontRequests]).toEqual([]);
 
   const reportPath = testInfo.outputPath("task10-visual-matrix.json");
   const reportBody = JSON.stringify(
     {
       designReference: "Roses1s/rebrand@e256bad819a456c07bc2b39baa459dde61288227",
-      target: "Roses1s/crm current task 10 branch",
+      target: "Рабочая ветка Roses1s/crm, задание 10",
       comparison:
-        "paired viewport screenshots and final computed geometry; no pixel-diff threshold",
+        "Парные скриншоты на заданных ширинах и сравнение итоговой геометрии; порог попиксельного различия не задан.",
       knownResponsiveDifference:
-        "At widths <=680px the final reference cascade retains a 258px grid lane (the earlier mobile stacking rule does not win); CRM retains a 258px horizontal flex lane. The reference sidebar measures 228px at widths <=900px, while CRM uses a 288px mobile drawer. Captured without changing accepted task 2/3 behavior.",
+        "При ширине до 680px в закреплённом макете сохраняется сетка с колонкой 258px (раннее мобильное правило не побеждает в каскаде); CRM оставляет горизонтальный flex-ряд с колонкой 258px. Боковая панель макета имеет ширину 228px при ширине окна до 900px, CRM использует мобильную панель 288px. Поведение предыдущих заданий 2/3 не менялось.",
       fontRequests: {
         crmGoogleFonts: [...externalFontRequests],
-        referenceGoogleFonts: "blocked for offline deterministic capture",
+        referenceGoogleFonts: "запросы заблокированы для воспроизводимого локального снимка",
       },
-      textScale: "125% root font-size simulation; browser/system zoom still needs owner review",
-      cases: report,
+      textScale:
+        "125% — браузерная симуляция увеличенного текста; системный масштаб/zoom и ручная визуальная приёмка владельцем отдельно не проверялись.",
+      boardCases: report,
+      pairedSurfaceMatrix: {
+        standardViewports: SCREEN_VIEWPORTS,
+        cardViewportsBelow700px: TEXT_STRESS_VIEWPORTS,
+        textStressViewports: TEXT_STRESS_VIEWPORTS,
+        cases: pairedSurfaceCases,
+      },
     },
     null,
     2,
