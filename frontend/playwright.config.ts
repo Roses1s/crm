@@ -28,7 +28,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: "npm run dev -- --host 127.0.0.1 --port 5173",
+      command: "npm run dev -- --mode e2e --host 127.0.0.1 --port 5173",
       url: "http://127.0.0.1:5173/login",
       reuseExistingServer: !isCi,
       timeout: 120_000,

@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 
-import { expect, test, type Page, type Request, type TestInfo } from "@playwright/test";
+import { expect, setE2eUiView, test, type Page, type Request, type TestInfo } from "./fixtures";
 
 // Эта длинная visual-matrix спецификация должна сообщать исходный результат,
 // а не скрывать воспроизводимое расхождение автоматическим retry из CI.
@@ -1236,8 +1236,7 @@ async function capturePairedSurfaceMatrix(
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/crm");
   await expect(page.locator(".crm-app-shell")).toBeVisible();
-  await setProfileSwitch(page, "Новый вид", true);
-  await ensureProfileMenu(page, false);
+  await setE2eUiView(page, "new");
   await setProfileSwitch(page, "Тёмный режим", true);
   await ensureProfileMenu(page, false);
   await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
@@ -1390,8 +1389,7 @@ test("артефакты и геометрическая сверка CRM с з�
 
   for (const view of ["old", "new"] as const satisfies readonly UiView[]) {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await setProfileSwitch(page, "Новый вид", view === "new");
-    await ensureProfileMenu(page, false);
+    await setE2eUiView(page, view);
     await expect(page.locator("html")).toHaveAttribute("data-ui", view);
     await expect(page.locator(".crm-app-shell")).toHaveAttribute(
       "data-shell-mode",
@@ -1457,8 +1455,7 @@ test("артефакты и геометрическая сверка CRM с з�
   const kanbanTextStressCases: KanbanTextStressCase[] = [];
   for (const theme of PAIRED_THEMES) {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await setProfileSwitch(page, "Новый вид", true);
-    await ensureProfileMenu(page, false);
+    await setE2eUiView(page, "new");
     await setProfileSwitch(page, "Тёмный режим", theme === "dark");
     await ensureProfileMenu(page, false);
     await expect(page.locator("html")).toHaveAttribute("data-ui", "new");

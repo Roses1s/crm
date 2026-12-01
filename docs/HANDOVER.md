@@ -22,9 +22,12 @@ SHA.
 - `/crm2` сохранён как совместимый защищённый адрес: после успешной загрузки
   профиля он перенаправляет на `/crm`, сохраняя query/hash, без записи
   предпочтения вида.
-- Связанные тесты оболочки, роутера, CRM, клиентов, заявок и администрирования
-  используют явный тестовый вид. В новых тестах автосохранения выбран label
-  «Компания», чтобы не вводить текст в ещё пустой заголовок до загрузки карточки.
+- Unit-тесты выбирают legacy через `UiViewTestProvider`; Playwright использует
+  отдельный `E2eUiViewProvider` только в Vite `e2e` mode и общий fixture. Все E2E
+  сценарии переведены на test-only helper, а не на меню или UI localStorage.
+  Production-сборка проверена на отсутствие test override. В новых тестах
+  автосохранения выбран label «Компания», чтобы не вводить текст в ещё пустой
+  заголовок до загрузки карточки.
 - `deploy.sh --rollback` отклоняется до команд Docker. Автоматического запуска
   старых образов и восстановления БД нет; ошибка релиза возвращает ненулевой
   код и не сообщает об успехе. Исходные образы сохраняются под уникальными
@@ -37,11 +40,16 @@ SHA.
 
 ## Проверки
 
-Локально прошли frontend lint, Prettier, `tsc -b`, полный Vitest с coverage,
-production build и `npm audit --audit-level=high` (0 уязвимостей). Backend Ruff,
-формат, mypy, полный pytest (branch coverage 71%), SQLite `alembic upgrade head`
-и `alembic check`, snapshot check, diff check и оба `pip-audit` прошли.
-Deployment-safety suite — 10/10.
+Локально прошли frontend lint, Prettier, `tsc -b`, строгая TypeScript-проверка
+E2E, discovery Playwright (50 сценариев), полный Vitest с coverage (756/756),
+production build и `npm audit --audit-level=high` (0 уязвимостей). Production
+bundle не содержит test-view hook. Chromium в локальной среде отсутствует,
+поэтому браузерный прогон ожидается в CI. Previous run `46652393195` на SHA
+`5e7df50e71ac96072f74c1c53c1f823e8f161e04` завершился failure (30 тестов);
+test harness и устаревшие E2E ожидания исправлены, новый CI ещё не завершён.
+Backend Ruff, формат, mypy, полный pytest (branch coverage 71%), SQLite
+`alembic upgrade head` и `alembic check`, snapshot check, diff check и оба
+`pip-audit` прошли. Deployment-safety suite — 10/10.
 
 ## Дальше и ограничения
 

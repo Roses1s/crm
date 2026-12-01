@@ -1,15 +1,15 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, setE2eUiView, test, type Page } from "./fixtures";
 
 type UiView = "old" | "new";
 type Theme = "light" | "dark";
 type UserRole = "admin" | "manager";
 
-type BrowserUser = { id: number; email: string; role: UserRole };
+type BrowserUser = { email: string; role: UserRole };
 
 const PASSWORD = "BrowserTest123!";
 const USERS: Record<UserRole, BrowserUser> = {
-  admin: { id: 1, email: "playwright@crmdetroid.ru", role: "admin" },
-  manager: { id: 2, email: "playwright-manager@crmdetroid.ru", role: "manager" },
+  admin: { email: "playwright@crmdetroid.ru", role: "admin" },
+  manager: { email: "playwright-manager@crmdetroid.ru", role: "manager" },
 };
 const PREVIEW_TITLES = [
   "Счета клиентам",
@@ -91,32 +91,20 @@ async function fillCredentials(page: Page, user: BrowserUser) {
   await page.getByRole("button", { name: "Войти" }).click();
 }
 
-async function signIn(page: Page, role: UserRole) {
+async function signIn(page: Page, role: UserRole, view: UiView = "new") {
   await page.goto("/login");
+  await setE2eUiView(page, view);
   await fillCredentials(page, USERS[role]);
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
 }
 
-async function setUiView(page: Page, role: UserRole, view: UiView) {
-  const profileButton = page.getByRole("button", { name: "Меню профиля" });
-  await profileButton.click();
-  const menu = page.getByRole("menu");
-  const viewSwitch = menu.getByRole("switch", { name: "Новый вид" });
-  const expected = view === "new" ? "true" : "false";
-  if ((await viewSwitch.getAttribute("aria-checked")) !== expected) {
-    await viewSwitch.click();
-    await expect
-      .poll(() => page.evaluate((key) => localStorage.getItem(key), `crm.ui.${USERS[role].id}.v1`))
-      .toBe(view);
-  }
-  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+async function setUiView(page: Page, view: UiView) {
+  await setE2eUiView(page, view);
   await expect(page.locator(".crm-app-shell")).toHaveAttribute(
     "data-shell-mode",
     view === "new" ? "new" : "legacy",
   );
-  if (await menu.isVisible()) await page.getByRole("button", { name: "Меню профиля" }).click();
-  await expect(menu).not.toBeVisible();
 }
 
 async function setTheme(page: Page, theme: Theme) {
@@ -346,7 +334,7 @@ async function expectAllPreviewsReachableByScrolling(page: Page) {
 
 for (const role of ["manager", "admin"] as const) {
   test(`${role}: прямой URL, навигация, перезагрузка и история браузера`, async ({ page }) => {
-    await signIn(page, role);
+    await signIn(page, role, "old");
     await page.goto("/accounting");
     await expect(page).toHaveURL(/\/accounting$/);
     await expect(page.getByRole("heading", { name: "Бухгалтерия" })).toBeVisible();
@@ -356,7 +344,7 @@ for (const role of ["manager", "admin"] as const) {
     await expect(page).toHaveURL(/\/accounting$/);
     await expect(page.getByRole("heading", { name: "Бухгалтерия" })).toBeVisible();
 
-    await setUiView(page, role, "new");
+    await setUiView(page, "new");
     await expect(page.getByRole("heading", { name: "Раздел в разработке" })).toBeVisible();
     const primaryNavigation = page.getByRole("navigation", { name: "Основные разделы" });
     await expect(primaryNavigation.getByRole("link", { name: "Бухгалтерия" })).toHaveAttribute(
@@ -405,7 +393,8 @@ test("RequireAuth возвращает неавторизованного пол
   await expect(page).toHaveURL(/\/login$/);
   await fillCredentials(page, USERS.manager);
   await expect(page).toHaveURL(/\/accounting$/);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await setE2eUiView(page, "new");
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   await expect(page.getByRole("heading", { name: "Бухгалтерия" })).toBeVisible();
 });
 
@@ -427,7 +416,7 @@ test("темы, контроль legacy и адаптивная геометри
 
   for (const view of ["old", "new"] as const) {
     await page.setViewportSize({ width: 1568, height: 720 });
-    await setUiView(page, "admin", view);
+    await setUiView(page, view);
     for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize({ width: 1568, height: 720 });
       await setTheme(page, theme);

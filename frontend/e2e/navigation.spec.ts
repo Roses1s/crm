@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, setE2eUiView, test, type Page } from "./fixtures";
 
 type UiView = "old" | "new";
 const UI_VIEWS: readonly UiView[] = ["old", "new"];
@@ -8,23 +8,12 @@ const MANAGER_EMAIL = "playwright-manager@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
 
 async function selectUiView(page: Page, view: UiView) {
-  // Сначала задаём предпочтение на origin приложения, до входа и монтирования Navbar.
   await page.goto("/login");
-  await page.evaluate(({ key, selectedView }) => window.localStorage.setItem(key, selectedView), {
-    key: UI_VIEW_STORAGE_KEY,
-    selectedView: view,
-  });
-}
-
-async function expectUserUiView(page: Page, userId: number, view: UiView) {
-  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
-  await expect
-    .poll(() => page.evaluate((id) => window.localStorage.getItem(`crm.ui.${id}.v1`), userId))
-    .toBe(view);
+  await setE2eUiView(page, view);
 }
 
 async function expectUiView(page: Page, view: UiView) {
-  await expectUserUiView(page, 1, view);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
 }
 
 async function fillCredentials(page: Page, email = EMAIL) {
@@ -41,6 +30,7 @@ async function ensureProfileMenu(page: Page, open: boolean) {
 
 async function signIn(page: Page, view: UiView) {
   await page.goto("/login");
+  await setE2eUiView(page, view);
   await fillCredentials(page);
   await expect(page).toHaveURL(/\/$/);
   await expectUiView(page, view);
@@ -88,31 +78,20 @@ for (const view of UI_VIEWS) {
   });
 }
 
-test("обычный вход без предпочтения остаётся в legacy и вид переключается в обе стороны", async ({
-  page,
-}) => {
+test("обычный вход закрепляет новый вид без пользовательского переключателя", async ({ page }) => {
   await page.goto("/login");
   await fillCredentials(page);
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   await expect
     .poll(() => page.evaluate((key) => window.localStorage.getItem(key), UI_VIEW_STORAGE_KEY))
     .toBeNull();
 
   await page.goto("/crm");
-  await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
-  await page.getByRole("button", { name: "Меню профиля" }).click();
-  const viewSwitch = page.getByRole("switch", { name: "Новый вид" });
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "false");
-  await viewSwitch.click();
-  await expectUiView(page, "new");
   await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
-  await viewSwitch.click();
-  await expectUiView(page, "old");
-  await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
-
   await ensureProfileMenu(page, true);
+  await expect(page.getByRole("switch", { name: "Новый вид" })).toHaveCount(0);
   await page.getByRole("button", { name: "Выйти" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "CRM Детроид" })).toBeVisible();
@@ -140,7 +119,7 @@ test("защищённый /crm2 после входа открывает нас
   await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
   await expect(page.getByText("Проверка доступа — чужая активная", { exact: true })).toBeVisible();
 
-  // Перезагрузка работает уже на настоящем маршруте и восстанавливает выбор.
+  // Перезагрузка сохраняет фильтры, оставаясь в закреплённом новом виде.
   await page.reload();
   await expect(page).toHaveURL(
     (url) => url.pathname === "/crm" && url.searchParams.get("board") === "3",
@@ -163,18 +142,18 @@ test("защищённый /crm2 после входа открывает нас
     (url) => url.pathname === "/crm" && url.searchParams.get("board") === "3",
   );
 
-  // Возврат к рабочему старому виду остаётся доступен в меню профиля.
+  // Старое значение в профиле браузера не меняет закреплённый продуктовый вид.
   await page.getByRole("button", { name: "Меню профиля" }).click();
-  await page.getByRole("switch", { name: "Новый вид" }).click();
-  await expectUiView(page, "old");
-  await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
+  await expect(page.getByRole("switch", { name: "Новый вид" })).toHaveCount(0);
+  await expectUiView(page, "new");
+  await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
 });
 
 test("менеджер открывает /crm2, но board не расширяет права на чужие данные", async ({ page }) => {
   await page.goto("/login");
   await page.evaluate(
     ({ adminKey, managerKey }) => {
-      window.localStorage.setItem(adminKey, "new");
+      window.localStorage.setItem(adminKey, "old");
       window.localStorage.setItem(managerKey, "old");
     },
     { adminKey: "crm.ui.1.v1", managerKey: "crm.ui.2.v1" },
@@ -182,7 +161,7 @@ test("менеджер открывает /crm2, но board не расширя�
   await fillCredentials(page, MANAGER_EMAIL);
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Приложения" })).toBeVisible();
-  await expectUserUiView(page, 2, "old");
+  await expectUiView(page, "new");
 
   const entry = `/crm2?search=${encodeURIComponent("Проверка доступа")}&view=list&board=3`;
   const leadRequest = page.waitForRequest((request) => {
@@ -195,7 +174,7 @@ test("менеджер открывает /crm2, но board не расширя�
   await expect(page).toHaveURL(
     (url) => url.pathname === "/crm" && url.searchParams.get("board") === "3",
   );
-  await expectUserUiView(page, 2, "new");
+  await expectUiView(page, "new");
   await expect(page.getByText("Проверка доступа — своя активная", { exact: true })).toBeVisible();
   await expect(page.getByText("Проверка доступа — чужая активная", { exact: true })).toHaveCount(0);
   await expect(page.getByText("СЕКРЕТНЫЙ КОНТАКТ ЧУЖОГО ЛИДА")).toHaveCount(0);
@@ -204,8 +183,8 @@ test("менеджер открывает /crm2, но board не расширя�
   const request = new URL((await leadRequest).url());
   expect(request.searchParams.get("assigned_to")).toBeNull();
   expect(request.searchParams.get("board")).toBeNull();
-  expect(await page.evaluate(() => window.localStorage.getItem("crm.ui.1.v1"))).toBe("new");
-  expect(await page.evaluate(() => window.localStorage.getItem("crm.ui.2.v1"))).toBe("new");
+  expect(await page.evaluate(() => window.localStorage.getItem("crm.ui.1.v1"))).toBe("old");
+  expect(await page.evaluate(() => window.localStorage.getItem("crm.ui.2.v1"))).toBe("old");
 });
 
 test("новая оболочка сохраняет сворачивание и удерживает фокус в мобильном меню", async ({
@@ -259,7 +238,7 @@ test("новая оболочка сохраняет сворачивание и
   await expect(openMenu).toBeFocused();
 });
 
-test("переключение вида не теряет черновик новой карточки и сохраняет защиту перехода", async ({
+test("тестовое переключение вида не теряет черновик новой карточки и сохраняет защиту перехода", async ({
   page,
 }) => {
   await selectUiView(page, "old");
@@ -271,8 +250,7 @@ test("переключение вида не теряет черновик но�
   const name = page.getByRole("textbox", { name: "Название лида" });
   await name.fill(draft);
 
-  await page.getByRole("button", { name: "Меню профиля" }).click();
-  await page.getByRole("switch", { name: "Новый вид" }).click();
+  await setE2eUiView(page, "new");
   await expectUiView(page, "new");
   await expect(name).toHaveValue(draft);
 

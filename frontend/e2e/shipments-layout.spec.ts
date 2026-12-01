@@ -1,6 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, setE2eUiView, test, type Locator, type Page } from "./fixtures";
 
-const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 const THEME_STORAGE_KEY = "crm-theme";
 const EMAIL = "playwright@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
@@ -11,30 +10,21 @@ type Theme = "light" | "dark";
 
 async function selectAppearance(page: Page, view: "old" | "new", theme: Theme) {
   await page.goto("/login");
-  await page.evaluate(
-    ({ viewKey, themeKey, viewValue, themeValue }) => {
-      window.localStorage.setItem(viewKey, viewValue);
-      window.localStorage.setItem(themeKey, themeValue);
-    },
-    {
-      viewKey: UI_VIEW_STORAGE_KEY,
-      themeKey: THEME_STORAGE_KEY,
-      viewValue: view,
-      themeValue: theme,
-    },
-  );
+  await page.evaluate(({ key, value }) => window.localStorage.setItem(key, value), {
+    key: THEME_STORAGE_KEY,
+    value: theme,
+  });
+  await setE2eUiView(page, view);
 }
 
 async function signIn(page: Page, view: "old" | "new") {
   await page.goto("/login");
+  await setE2eUiView(page, view);
   await page.getByLabel("Email").fill(EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("html")).toHaveAttribute("data-ui", view);
-  await expect
-    .poll(() => page.evaluate((key) => window.localStorage.getItem(key), UI_VIEW_STORAGE_KEY))
-    .toBe(view);
 }
 
 async function expectNoPageOverflow(page: Page, width: number) {
@@ -404,11 +394,7 @@ test("список заявок: геометрия, цвета, прокрут�
   // Legacy — контроль области действия: те же восемь колонок и обычные
   // utility-классы, без таблицы/контейнера новых стилей и без CSS-протечек.
   await page.setViewportSize({ width: 1568, height: 900 });
-  await page.getByRole("button", { name: "Меню профиля" }).click();
-  const viewSwitch = page.getByRole("switch", { name: "Новый вид" });
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
-  await viewSwitch.click();
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await setE2eUiView(page, "old");
   await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "legacy");
 
   for (const width of REFERENCE_WIDTHS) {
@@ -758,14 +744,7 @@ test("карточка заявки: лента, прокрутка, диало�
   }
   expect(themeSurfaces.light).not.toBe(themeSurfaces.dark);
 
-  await page.getByRole("button", { name: "Меню профиля" }).click();
-  const viewSwitch = page.getByRole("switch", { name: "Новый вид" });
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
-  await viewSwitch.click();
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
-  const profileMenu = page.getByRole("menu");
-  if (await profileMenu.isVisible())
-    await page.getByRole("button", { name: "Меню профиля" }).click();
+  await setE2eUiView(page, "old");
 
   for (const width of REFERENCE_WIDTHS) {
     for (const height of REFERENCE_HEIGHTS) {
@@ -788,7 +767,9 @@ test("карточка заявки: лента, прокрутка, диало�
   expect(writes).toEqual([]);
 });
 
-test("карточка заявки и копия сохраняют черновик при переключении вида", async ({ page }) => {
+test("карточка заявки и копия сохраняют черновик при тестовом переключении вида", async ({
+  page,
+}) => {
   await selectAppearance(page, "new", "light");
   await signIn(page, "new");
   await page.goto("/shipments");
@@ -828,10 +809,7 @@ test("карточка заявки и копия сохраняют черно�
   expect(page.url()).not.toBe(sourceUrl);
   expect(writes).toEqual([]);
 
-  await page.getByRole("button", { name: "Меню профиля" }).click();
-  const viewSwitch = page.getByRole("switch", { name: "Новый вид" });
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
-  await viewSwitch.click();
+  await setE2eUiView(page, "old");
   await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
   await expect(page.locator(".crm-shipment-group")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("");
@@ -840,15 +818,7 @@ test("карточка заявки и копия сохраняют черно�
   );
   expect(writes).toEqual([]);
 
-  // Переключение вида может оставить меню открытым: не закрываем его повторным кликом.
-  const profileMenu = page.getByRole("menu");
-  if (!(await profileMenu.isVisible())) {
-    await page.getByRole("button", { name: "Меню профиля" }).click();
-  }
-  await expect(profileMenu).toBeVisible();
-  const newViewSwitch = profileMenu.getByRole("switch", { name: "Новый вид" });
-  await expect(newViewSwitch).toHaveAttribute("aria-checked", "false");
-  await newViewSwitch.click();
+  await setE2eUiView(page, "new");
   await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   await expect(page.locator(".crm-shipment-group")).toHaveCount(5);
   await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("");

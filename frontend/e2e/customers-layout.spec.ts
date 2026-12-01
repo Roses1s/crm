@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Response } from "@playwright/test";
+import { expect, setE2eUiView, test, type Page, type Response } from "./fixtures";
 
 type UiView = "old" | "new";
 type CustomerLayout = "tiles" | "table";
@@ -39,6 +39,7 @@ const LONG_MATRIX_NAME =
 
 async function signIn(page: Page, credentials = ADMIN) {
   await page.goto("/login");
+  await setE2eUiView(page, "new");
   await page.getByLabel("Email").fill(credentials.email);
   await page.locator('input[autocomplete="current-password"]').fill(credentials.password);
   await page.getByRole("button", { name: "Войти" }).click();
@@ -46,23 +47,7 @@ async function signIn(page: Page, credentials = ADMIN) {
 }
 
 async function setUiView(page: Page, view: UiView) {
-  const profileButton = page.getByRole("button", { name: "Меню профиля" });
-  await profileButton.click();
-  const menu = page.getByRole("menu");
-  const viewSwitch = menu.getByRole("switch", { name: "Новый вид" });
-  const checked = view === "new" ? "true" : "false";
-  if ((await viewSwitch.getAttribute("aria-checked")) !== checked) await viewSwitch.click();
-  await expect(viewSwitch).toHaveAttribute("aria-checked", checked);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
-  await profileButton.click();
-
-  const preference = await page.evaluate((prefix) => {
-    const key = Object.keys(window.localStorage).find((candidate) =>
-      new RegExp(`^${prefix}\\d+\\.v1$`).test(candidate),
-    );
-    return key ? [key, window.localStorage.getItem(key)] : null;
-  }, UI_VIEW_STORAGE_PREFIX);
-  expect(preference?.[1]).toBe(view);
+  await setE2eUiView(page, view);
 }
 
 async function setTheme(page: Page, theme: Theme) {
@@ -97,23 +82,14 @@ async function setLayout(page: Page, layout: CustomerLayout) {
 }
 
 async function expectLayoutPreference(page: Page, layout: CustomerLayout) {
-  const preferences = await page.evaluate(
-    ({ uiPrefix, layoutPrefix }) => {
-      const uiKey = Object.keys(window.localStorage).find((key) =>
-        new RegExp(`^${uiPrefix}\\d+\\.v1$`).test(key),
-      );
-      const userId = uiKey?.match(new RegExp(`^${uiPrefix}(\\d+)\\.v1$`))?.[1];
-      return {
-        uiValue: uiKey ? window.localStorage.getItem(uiKey) : null,
-        layoutKey: userId ? `${layoutPrefix}${userId}.v1` : null,
-        layoutValue: userId ? window.localStorage.getItem(`${layoutPrefix}${userId}.v1`) : null,
-      };
-    },
-    { uiPrefix: UI_VIEW_STORAGE_PREFIX, layoutPrefix: LAYOUT_STORAGE_PREFIX },
-  );
-  expect(preferences.uiValue).toBe("new");
-  expect(preferences.layoutKey).not.toBeNull();
-  expect(preferences.layoutValue).toBe(layout);
+  const preferences = await page.evaluate((prefix) => {
+    const keys = Object.keys(window.localStorage).filter((key) =>
+      new RegExp(`^${prefix}\\d+\\.v1$`).test(key),
+    );
+    return { keys, value: keys.length === 1 ? window.localStorage.getItem(keys[0]!) : null };
+  }, LAYOUT_STORAGE_PREFIX);
+  expect(preferences.keys).toHaveLength(1);
+  expect(preferences.value).toBe(layout);
 }
 
 function waitForCustomerResponse(
@@ -265,12 +241,12 @@ async function customerStyleGeometry(page: Page, layout: CustomerLayout) {
   );
 }
 
-test("клиенты: начальный legacy, новый вид и плитки/таблица проходят браузерную матрицу", async ({
+test("клиенты: новый вид по умолчанию, legacy и плитки/таблица проходят браузерную матрицу", async ({
   page,
 }) => {
   test.setTimeout(180_000);
   await signIn(page);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   expect(
     await page.evaluate(
       (prefix) => Object.keys(window.localStorage).some((key) => key.startsWith(prefix)),
@@ -451,7 +427,7 @@ test("клиенты: менеджер видит только доступно�
 }) => {
   test.setTimeout(120_000);
   await signIn(page, MANAGER);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   await setUiView(page, "new");
 
   const initialRequest = waitForCustomerResponse(page, {
@@ -664,7 +640,7 @@ test("клиенты: менеджер видит только доступно�
 
 test("клиенты: администратор открывает чужие активные и неназначенные лиды", async ({ page }) => {
   await signIn(page, ADMIN);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
   await setUiView(page, "new");
 
   const request = waitForCustomerResponse(page, {

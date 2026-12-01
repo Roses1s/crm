@@ -5,13 +5,20 @@ import "@fontsource-variable/jetbrains-mono";
 import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { Providers } from "@/app/providers";
 import { AppRouter } from "@/app/router";
+import { E2eUiViewProvider } from "@/shared/lib/ui-view";
 import "@/index.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
       <Providers>
-        <AppRouter />
+        {import.meta.env.MODE === "e2e" ? (
+          <E2eUiViewProvider>
+            <AppRouter />
+          </E2eUiViewProvider>
+        ) : (
+          <AppRouter />
+        )}
       </Providers>
     </ErrorBoundary>
   </StrictMode>,

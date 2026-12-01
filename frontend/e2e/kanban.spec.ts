@@ -1,6 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, setE2eUiView, test, type Locator, type Page } from "./fixtures";
 
-const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 const EMAIL = "playwright@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
 const REFERENCE_WIDTHS = [1568, 1280, 1240, 900, 680, 390] as const;
@@ -9,10 +8,7 @@ const PRIORITY_LEAD = "Тестовый клиент 161";
 
 async function openNewBoard(page: Page) {
   await page.goto("/login");
-  await page.evaluate(({ key, value }) => window.localStorage.setItem(key, value), {
-    key: UI_VIEW_STORAGE_KEY,
-    value: "new",
-  });
+  await setE2eUiView(page, "new");
   await page.getByLabel("Email").fill(EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Войти" }).click();

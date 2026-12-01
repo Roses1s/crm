@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, setE2eUiView, test, type Locator, type Page, type Route } from "./fixtures";
 
 type UiView = "old" | "new";
 type Theme = "light" | "dark";
@@ -36,8 +36,6 @@ type MockAdminApi = {
   backups: () => BackupsFixture;
 };
 
-const UI_VIEW_KEY_PREFIX = "crm.ui.";
-const UI_VIEW_KEY_SUFFIX = ".v1";
 const THEME_KEY = "crm-theme";
 const EMAIL = "admin@example.test";
 const PASSWORD = "BrowserTest123!";
@@ -93,10 +91,6 @@ const MANAGER: UserFixture = {
   role: "manager",
   is_active: true,
 };
-
-function viewStorageKey(userId: number): string {
-  return `${UI_VIEW_KEY_PREFIX}${userId}${UI_VIEW_KEY_SUFFIX}`;
-}
 
 function createLongFixtureText(seed: string, repeats: number): string {
   return Array.from({ length: repeats }, (_, index) => `${seed}-${index + 1}`).join("-");
@@ -346,15 +340,9 @@ async function installMockApi(
 }
 
 async function signIn(page: Page, view: UiView, role: UserRole = "admin") {
-  const userId = role === "admin" ? ADMIN.id : MANAGER.id;
   await page.goto("/login");
-  await page.evaluate(
-    ({ key, themeKey, selectedView }) => {
-      window.localStorage.setItem(key, selectedView);
-      window.localStorage.setItem(themeKey, "light");
-    },
-    { key: viewStorageKey(userId), themeKey: THEME_KEY, selectedView: view },
-  );
+  await page.evaluate((themeKey) => window.localStorage.setItem(themeKey, "light"), THEME_KEY);
+  await setE2eUiView(page, view);
   await page.getByLabel("Email").fill(role === "admin" ? EMAIL : MANAGER.email);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Войти" }).click();
@@ -397,22 +385,11 @@ async function setTheme(page: Page, theme: Theme) {
 }
 
 async function setUiView(page: Page, view: UiView) {
-  const profileButton = page.getByRole("button", { name: "Меню профиля" });
-  await profileButton.click();
-  const menu = page.getByRole("menu");
-  const viewSwitch = menu.getByRole("switch", { name: "Новый вид" });
-  const expected = view === "new" ? "true" : "false";
-  if ((await viewSwitch.getAttribute("aria-checked")) !== expected) await viewSwitch.click();
-  await expect(viewSwitch).toHaveAttribute("aria-checked", expected);
-  await expect(page.locator("html")).toHaveAttribute("data-ui", view);
+  await setE2eUiView(page, view);
   await expect(page.locator(".crm-app-shell")).toHaveAttribute(
     "data-shell-mode",
     view === "new" ? "new" : "legacy",
   );
-  if (await menu.isVisible()) {
-    await page.getByRole("button", { name: "Меню профиля" }).click();
-    await expect(menu).not.toBeVisible();
-  }
 }
 
 /** Ждёт фактического окончания CSS-переходов после смены темы, а не произвольную паузу. */

@@ -1,8 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, setE2eUiView, test, type Locator, type Page } from "./fixtures";
 
 type UiView = "old" | "new";
 const UI_VIEWS: readonly UiView[] = ["old", "new"];
-const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 const EMAIL = "playwright@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
 const SEARCH = "Тестовый клиент";
@@ -10,21 +9,16 @@ const encodedSearch = encodeURIComponent(SEARCH);
 
 async function selectUiView(page: Page, view: UiView) {
   await page.goto("/login");
-  await page.evaluate(({ key, selectedView }) => window.localStorage.setItem(key, selectedView), {
-    key: UI_VIEW_STORAGE_KEY,
-    selectedView: view,
-  });
+  await setE2eUiView(page, view);
 }
 
 async function expectUiView(page: Page, view: UiView) {
   await expect(page.locator("html")).toHaveAttribute("data-ui", view);
-  await expect
-    .poll(() => page.evaluate((key) => window.localStorage.getItem(key), UI_VIEW_STORAGE_KEY))
-    .toBe(view);
 }
 
 async function signIn(page: Page, view: UiView) {
   await page.goto("/login");
+  await setE2eUiView(page, view);
   await page.getByLabel("Email").fill(EMAIL);
   await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Войти" }).click();

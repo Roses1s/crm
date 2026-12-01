@@ -1,8 +1,8 @@
 import { createElement } from "react";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { UiViewTestProvider, useUiView } from "./ui-view";
+import { E2eUiViewProvider, UiViewTestProvider, useUiView } from "./ui-view";
 
 beforeEach(() => {
   localStorage.clear();
@@ -11,6 +11,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   document.documentElement.removeAttribute("data-ui");
+  const testWindow = window as Window & {
+    __CRM_E2E_UI_VIEW__?: "old" | "new";
+    __CRM_E2E_UI_VIEW_READY__?: boolean;
+  };
+  delete testWindow.__CRM_E2E_UI_VIEW__;
+  delete testWindow.__CRM_E2E_UI_VIEW_READY__;
 });
 
 describe("политика вида интерфейса", () => {
@@ -50,5 +56,24 @@ describe("политика вида интерфейса", () => {
 
     expect(result.current).toBe("old");
     expect(document.documentElement).toHaveAttribute("data-ui", "old");
+  });
+
+  it("предоставляет браузерным тестам отдельный переключатель legacy/new", () => {
+    const testWindow = window as Window & { __CRM_E2E_UI_VIEW__?: "old" | "new" };
+    testWindow.__CRM_E2E_UI_VIEW__ = "old";
+    const { result } = renderHook(() => useUiView(), {
+      wrapper: ({ children }) => createElement(E2eUiViewProvider, { children }),
+    });
+
+    expect(result.current).toBe("old");
+    expect(document.documentElement).toHaveAttribute("data-ui", "old");
+
+    act(() => {
+      testWindow.__CRM_E2E_UI_VIEW__ = "new";
+      window.dispatchEvent(new Event("crm:e2e-ui-view-change"));
+    });
+
+    expect(result.current).toBe("new");
+    expect(document.documentElement).toHaveAttribute("data-ui", "new");
   });
 });

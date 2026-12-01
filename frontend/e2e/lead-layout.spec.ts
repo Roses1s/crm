@@ -1,6 +1,5 @@
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, setE2eUiView, test, type Locator, type Page, type Route } from "./fixtures";
 
-const UI_VIEW_STORAGE_KEY = "crm.ui.1.v1";
 const EMAIL = "playwright@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
 const REFERENCE_WIDTHS = [1568, 1280, 1240, 900, 680, 390] as const;
@@ -35,10 +34,7 @@ async function normalizeSqliteTimestamps(route: Route) {
 
 async function openNewLead(page: Page) {
   await page.goto("/login");
-  await page.evaluate(({ key, value }) => window.localStorage.setItem(key, value), {
-    key: UI_VIEW_STORAGE_KEY,
-    value: "new",
-  });
+  await setE2eUiView(page, "new");
 
   // SQLite возвращает DateTime без timezone. API-схемы намеренно требуют
   // часовой пояс; только для локального SQLite-прогона нормализуем тестовый
@@ -649,14 +645,7 @@ test("быстрое создание заявки: границы, доступ
   expect(newThemeSurfaces[0]).not.toBe(newThemeSurfaces[1]);
   expect(posts).toHaveLength(2);
 
-  const profileButton = page.getByRole("button", { name: "Меню профиля" });
-  await profileButton.click();
-  const profileMenu = page.getByRole("menu");
-  const viewSwitch = profileMenu.getByRole("switch", { name: "Новый вид" });
-  await expect(viewSwitch).toHaveAttribute("aria-checked", "true");
-  await viewSwitch.click();
-  await expect(page.locator("html")).toHaveAttribute("data-ui", "old");
-  if (await profileMenu.isVisible()) await profileButton.click();
+  await setE2eUiView(page, "old");
 
   for (const theme of ["light", "dark"] as const) {
     await setTheme(page, theme);
@@ -804,9 +793,9 @@ test("постороннее окно администрирования сох�
     },
   });
 
-  await page.locator("html").evaluate((root) => root.setAttribute("data-ui", "old"));
+  await setE2eUiView(page, "old");
   const previousAppearance = await modalAppearance();
-  await page.locator("html").evaluate((root) => root.setAttribute("data-ui", "new"));
+  await setE2eUiView(page, "new");
   expect(newViewAppearance.panel).not.toEqual(previousAppearance.panel);
   expect(newViewAppearance.backdrop).not.toEqual(previousAppearance.backdrop);
 
