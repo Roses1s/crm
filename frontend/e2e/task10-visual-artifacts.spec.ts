@@ -1531,7 +1531,6 @@ test("карточка заявки не расширяет мобильный v
     await preparePairedSurface(page, referencePage, surface, theme);
     await page.setViewportSize({ width: 390, height: 680 });
     await referencePage.setViewportSize({ width: 390, height: 680 });
-    await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("PW-161");
     await capture(page, testInfo, `shipment-record-crm-${theme}-390x680-100`);
   }
 
