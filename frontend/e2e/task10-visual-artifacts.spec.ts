@@ -227,7 +227,11 @@ test("артефакты и геометрическая сверка CRM с з�
       if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
       else await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-      if (view === "new") await setReferenceTheme(referencePage, theme);
+      if (view === "new") {
+        // The previous viewport matrix ends at 390px, where the theme control is hidden.
+        await referencePage.setViewportSize({ width: 1280, height: 900 });
+        await setReferenceTheme(referencePage, theme);
+      }
 
       for (const viewport of VIEWPORTS) {
         await page.setViewportSize(viewport);
