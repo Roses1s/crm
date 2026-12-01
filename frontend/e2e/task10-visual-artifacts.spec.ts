@@ -489,12 +489,29 @@ async function readOverflowDiagnosticSample(page: Page, phase: string) {
       };
     };
     const elements = [...document.body.querySelectorAll<HTMLElement>("*")];
+    const documentWidth = document.documentElement.scrollWidth;
     const outsideRight = elements
       .map((element, index) => ({ element, index, rect: element.getBoundingClientRect() }))
-      .filter(({ rect }) => rect.width > 0 && rect.right > viewport.width + 1)
+      .filter(
+        ({ rect }) =>
+          rect.width > 0 && rect.right > viewport.width + 1 && rect.right <= documentWidth + 1,
+      )
       .sort((left, right) => right.rect.right - left.rect.right || right.index - left.index)
       .slice(0, 12)
       .map(({ element }) => describe(element));
+    const shell = document.querySelector<HTMLElement>(".crm-app-shell");
+    const shellStyle = shell ? getComputedStyle(shell) : null;
+    const shellAnimations = shell
+      ? document
+          .getAnimations()
+          .filter((animation) => (animation.effect as KeyframeEffect | null)?.target === shell)
+          .map((animation) => ({
+            property:
+              (animation as Animation & { transitionProperty?: string }).transitionProperty ?? null,
+            playState: animation.playState,
+            currentTime: Math.round(Number(animation.currentTime ?? 0)),
+          }))
+      : [];
     const visibleIndicators = [
       ...document.querySelectorAll<HTMLElement>(
         '[aria-busy="true"], [role="progressbar"], [data-loading="true"], .nv-skeleton, .crm-customers-loading, .crm-shipments-loading, .crm-lead-list__skeleton',
@@ -531,6 +548,22 @@ async function readOverflowDiagnosticSample(page: Page, phase: string) {
         bodyClientWidth: document.body.clientWidth,
         bodyScrollWidth: document.body.scrollWidth,
       },
+      shell:
+        shell && shellStyle
+          ? {
+              rect: [
+                shell.getBoundingClientRect().left,
+                shell.getBoundingClientRect().right,
+                shell.getBoundingClientRect().width,
+              ].map((value) => Math.round(value * 100) / 100),
+              clientWidth: shell.clientWidth,
+              scrollWidth: shell.scrollWidth,
+              paddingLeft: shellStyle.paddingLeft,
+              transitionProperty: shellStyle.transitionProperty,
+              transitionDuration: shellStyle.transitionDuration,
+              animations: shellAnimations,
+            }
+          : null,
       app: {
         uiView: document.documentElement.getAttribute("data-ui"),
         shellMode:
@@ -653,6 +686,7 @@ async function capture(
           readyState: sample.readyState,
           viewport: sample.viewport,
           document: sample.document,
+          shell: sample.shell,
           app: sample.app,
           fonts: {
             status: sample.fonts.status,
@@ -672,12 +706,15 @@ async function capture(
           recentFailures: sample.requests.recentFailures.slice(-4),
           ...(index === 0
             ? {
-                outsideRight: sample.outsideRight
-                  .slice(0, 5)
-                  .map(
-                    (element) =>
-                      `${element.element} rect=${element.rect.join(",")} box=${element.scrollWidth}/${element.clientWidth} overflow=${element.overflowX} pos=${element.position} transform=${element.transform} font=${element.fontSize} ${element.fontFamily} text=${element.text}`,
-                  ),
+                outsideRight: sample.outsideRight.slice(0, 4).map((element) => ({
+                  element: element.element,
+                  rect: element.rect,
+                  box: [element.scrollWidth, element.clientWidth],
+                  overflowX: element.overflowX,
+                  position: element.position,
+                  fontSize: element.fontSize,
+                  text: element.text.slice(0, 60),
+                })),
               }
             : {}),
         })),
