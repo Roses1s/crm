@@ -575,8 +575,8 @@ async function preparePairedSurface(
     await expect(referenceUnselectedToggle).toHaveAttribute("aria-pressed", "false");
   }
 
-  await expect(page.locator(surface.crmReady)).toBeVisible();
-  await expect(referencePage.locator(surface.referenceReady)).toBeVisible();
+  await expect(page.locator(surface.crmReady).first()).toBeVisible();
+  await expect(referencePage.locator(surface.referenceReady).first()).toBeVisible();
 
   switch (surface.id) {
     case "lead-list":
