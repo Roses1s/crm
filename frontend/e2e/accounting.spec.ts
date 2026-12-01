@@ -395,7 +395,7 @@ test("RequireAuth возвращает неавторизованного пол
   await expect(page).toHaveURL(/\/accounting$/);
   await setE2eUiView(page, "new");
   await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
-  await expect(page.getByRole("heading", { name: "Бухгалтерия" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Раздел в разработке" })).toBeVisible();
 });
 
 test("темы, контроль legacy и адаптивная геометрия превью", async ({ page }) => {

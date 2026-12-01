@@ -44,9 +44,14 @@ SHA.
 E2E, discovery Playwright (50 сценариев), полный Vitest с coverage (756/756),
 production build и `npm audit --audit-level=high` (0 уязвимостей). Production
 bundle не содержит test-view hook. Chromium в локальной среде отсутствует,
-поэтому браузерный прогон ожидается в CI. Previous run `46652393195` на SHA
-`5e7df50e71ac96072f74c1c53c1f823e8f161e04` завершился failure (30 тестов);
-test harness и устаревшие E2E ожидания исправлены, новый CI ещё не завершён.
+поэтому браузерный прогон ожидается в CI. Предыдущий run `46652393195` на SHA
+`5e7df50e71ac96072f74c1c53c1f823e8f161e04` упал (30 тестов) из-за устаревших
+ожиданий legacy. Следующий run `46660171604` на SHA
+`388a28692a8406ef83b84bccb8f32dada3b880f8` прошёл frontend, PostgreSQL/Valkey и
+Nginx, но browser дал **49/50**: RequireAuth проверял legacy-заголовок при новом
+виде. Ожидание исправлено. Backend snapshot был протухшим после нового unit-теста
+и пересобран; Docker build backend упал на внешнем curl к apt.postgresql.org
+(exit 35), причина сети неизвестна. Нужен новый полный CI после изменений.
 Backend Ruff, формат, mypy, полный pytest (branch coverage 71%), SQLite
 `alembic upgrade head` и `alembic check`, snapshot check, diff check и оба
 `pip-audit` прошли. Deployment-safety suite — 10/10.
