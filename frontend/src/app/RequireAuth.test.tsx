@@ -110,6 +110,14 @@ function renderRoutes(m: Modules, route: string, token?: string) {
         }
       />
       <m.Route
+        path="/crm2"
+        element={
+          <m.RequireAuth>
+            <ProtectedProbe label="Переход к новому виду" />
+          </m.RequireAuth>
+        }
+      />
+      <m.Route
         path="/crm/leads/:id"
         element={
           <m.RequireAuth>
@@ -204,16 +212,17 @@ describe("Защита маршрутов", () => {
     expect(refreshCalls()).toHaveLength(2);
   });
 
-  it("адрес, с которого выставили, сохраняется в состоянии перехода", async () => {
+  it("адрес возврата сохраняет pathname, query и hash", async () => {
     server = startFakeApi(refreshRoutes({ detail: "Сессия истекла" }, 401));
+    const target = "/crm2?search=%D0%A2%D0%B5%D1%81%D1%82&view=list&board=3#details";
 
     const m = await loadModules();
-    renderRoutes(m, "/crm/leads/10");
+    renderRoutes(m, target);
 
     await m.screen.findByText("Страница входа", {}, { timeout: 3000 });
-    // RequireAuth кладёт в состояние перехода путь, с которого пришёл человек:
-    // после входа страница входа вернёт его обратно (LoginPage, строка 33).
-    expect(m.screen.getByText("вернёмся на /crm/leads/10")).toBeVisible();
+    // RequireAuth передаёт полный внутренний адрес; после входа LoginPage
+    // возвращает и параметры фильтра, и позицию/секцию страницы.
+    expect(m.screen.getByText(`вернёмся на ${target}`)).toBeVisible();
   });
 
   it("токен уже есть: содержимое сразу, лишнего продления сессии нет", async () => {

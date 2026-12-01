@@ -3,6 +3,66 @@
 Ветка сессии: `arena/900b2a73-crm`, ответвлена от коммита `c3816ee` ветки
 `arena/6351b53b-crm`.
 
+## Задание № 10 — в работе
+
+Владелец согласовал работу по §§6.0, 6.10 и 6.11 `Roses1s/rebrand/docs/PORTING.md`.
+Работаем только в `arena/900b2a73-crm`; задания № 1–9 приняты и не
+пересматриваются без воспроизводимого сквозного дефекта. Кодовый baseline до
+изменений: `2fa8a81e2a7c4242c10dca33870721ce32907dfa`; текущая вершина с
+документами № 9 — `b8ab19129aa936ce0e1821e57f872de3af4cc3bb`, чистое дерево,
+origin совпадает. Источники: PORTING/PARITY — `3b945c3a289d9582eeab915b00d7271c4601b6e0`,
+макет — `e256bad819a456c07bc2b39baa459dde61288227`.
+
+**Исходные проверки перед правками (13.10.2026):** frontend lint, Prettier,
+`tsc -b`, Vitest с coverage, production build и `npm audit --audit-level=high`
+прошли; аудит сообщил 0 уязвимостей. Сборка сохранила предупреждения Rollup о
+`@PURE`-комментариях Zod и чанке >500 kB. Backend Ruff, формат, mypy, полный
+pytest с покрытием (порог 70%, результат предыдущего прогона на том же коде:
+227 passed / 8 skipped, 71% branch coverage), SQLite `alembic upgrade head` и
+`alembic check` прошли. `python scripts/snapshot.py --check` и `git diff --check`
+прошли. Установленного локального Chromium нет. Текущий CI коммита документов
+№ 9 — [46586022898](https://github.com/Roses1s/crm/actions/runs/46586022898):
+5/6 jobs, Playwright 45 passed без flaky; Docker остановился на загрузке ключа
+PostgreSQL (`curl 35`), повтор/dispatch недоступны. Полный зелёный CI на SHA № 10
+остаётся обязательным; известный TLS-сбой не обходить.
+
+**Реализовано в текущей сессии:** защищённый `/crm2` ждёт успешный профиль
+`useMe`, записывает только `crm.ui.<фактический id>.v1 = new` через общий
+`writeUiView` и с `replace` переходит на живую `/crm`, сохраняя query/hash.
+Безопасны ожидание, ошибка/повтор профиля и отказ `localStorage`; права и сервер
+не менялись. `RequireAuth` передаёт полный `pathname + search + hash`;
+`LoginPage` принимает только same-origin root-relative адрес возврата и отклоняет
+внешний/protocol-relative URL и `/login`. Токены, cookies и политика сессий
+сохранены без изменения.
+
+Добавлены проверки настоящего роутера, старого вида по умолчанию, входа/выхода,
+admin/manager, URL/reload/history, чужих данных, профиля/хранилища и реального
+редиректа. Новый Playwright-сценарий собирает пары скриншотов CRM/макета в
+закреплённой ревизии `e256bad819a456c07bc2b39baa459dde61288227`, light/dark,
+legacy/new и всех шести ширин × высот 720/680; отдельно снимает root font-size
+125%. В сравнении без изменения уже принятого поведения отмечено: reference
+складывает доску в столбец при `≤680px`, тогда как CRM сохраняет 258px
+горизонтальную полосу; мобильная панель reference 268px, CRM — 288px при
+`≤900px`. Автоматические снимки ещё нужно получить и просмотреть; ручная
+визуальная проверка и приёмка владельца пока не заявляются.
+
+Локально после изменений: `npm ci`; frontend lint/format/`tsc -b`, строгая
+проверка TypeScript для E2E, полный Vitest — **756 passed / 69 файлов**,
+85.28% statements / 83.27% branches / 87.60% lines, production build и
+`npm audit --audit-level=high` (0 уязвимостей). E2E discovery — **49 тестов в 9
+файлах**, но Playwright не запускался: локального Chromium нет. Backend Ruff,
+формат, mypy, **227 passed / 8 skipped**, branch coverage 71%, оба `pip-audit`,
+SQLite `alembic upgrade head/check` прошли. Build сохраняет предупреждения
+Rollup о Zod `@PURE` и чанке >500 kB. API, миграции, demo-данные, `crm2.*`,
+production и задания № 1–9 не изменены.
+
+Осталось: завершить применимый §6.11/PARITY настоящим browser job, получить
+артефакты и фактически просмотреть их, обновить `STATUS.md`/`PROJECT.md` и
+пересобрать `SNAPSHOT.md`, сделать финальные diff-проверки, коммит/`push` только
+в `arena/900b2a73-crm`, дождаться полного CI на окончательном SHA. Известный
+TLS-сбой Docker job на предыдущем docs SHA (`curl 35` при загрузке ключа
+PostgreSQL) не обходить; если повторится, назвать его как блокер.
+
 ## Задание № 9 — принято технически (независимая приёмка завершена)
 
 Рабочая ветка — `arena/900b2a73-crm`; принятая база № 8 —

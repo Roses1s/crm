@@ -300,6 +300,18 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Получить закреплённый исходник макета для визуальной сверки
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/crm-design-reference
+          curl --fail --location --retry 3 --retry-all-errors --max-time 180 \
+            https://codeload.github.com/Roses1s/rebrand/tar.gz/e256bad819a456c07bc2b39baa459dde61288227 \
+            | tar --extract --gzip --strip-components=1 --directory=/tmp/crm-design-reference
+
+      - name: Установка зависимостей закреплённого макета
+        working-directory: /tmp/crm-design-reference
+        run: npm ci
+
       - name: Установка зависимостей backend
         run: |
           pip install --require-hashes -r backend/requirements-dev.lock
@@ -340,6 +352,8 @@ jobs:
           LOG_JSON: "false"
           LOG_LEVEL: WARNING
           ENVIRONMENT: local
+          DESIGN_REFERENCE_DIR: /tmp/crm-design-reference
+          DESIGN_REFERENCE_URL: http://127.0.0.1:5174
         run: npm run test:e2e
 
       - name: Сохранить отчёт Playwright

@@ -54,7 +54,11 @@ function RouteProbe({ label }: { label: string }) {
   return (
     <div>
       <span>{label}</span>
-      <span>адрес: {location.pathname}</span>
+      <span>
+        адрес: {location.pathname}
+        {location.search}
+        {location.hash}
+      </span>
     </div>
   );
 }
@@ -146,6 +150,36 @@ describe("Страница входа: переходы и отказы", () => 
     // Сессия началась: токен из ответа в памяти вкладки, запрос один.
     expect(getAccessToken()).toBe("токен-входа");
     expect(callsTo("/auth/login")).toHaveLength(1);
+  });
+
+  it("после входа сохраняет query и hash внутреннего адреса", async () => {
+    loginRoute(TOKEN);
+    const user = userEvent.setup();
+    const from = "/crm?search=%D0%A2%D0%B5%D1%81%D1%82&view=list&board=3#results";
+    const router = renderLoginPage({ from });
+
+    await signIn(user);
+
+    expect(await screen.findByText(`адрес: ${from}`)).toBeVisible();
+    expect(router.state.location.pathname).toBe("/crm");
+    expect(router.state.location.search).toBe("?search=%D0%A2%D0%B5%D1%81%D1%82&view=list&board=3");
+    expect(router.state.location.hash).toBe("#results");
+  });
+
+  it.each([
+    ["внешний URL", "https://evil.example/phishing"],
+    ["URL с двумя косыми чертами", "//evil.example/phishing"],
+    ["страница входа", "/login?next=%2Fcrm"],
+  ])("после входа отклоняется небезопасный адрес возврата: %s", async (_label, from) => {
+    loginRoute(TOKEN);
+    const user = userEvent.setup();
+    const router = renderLoginPage({ from });
+
+    await signIn(user);
+
+    expect(await screen.findByText("Лаунчер")).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.historyAction).toBe("REPLACE");
   });
 
   it("если адреса возврата нет, после входа открывается лаунчер", async () => {

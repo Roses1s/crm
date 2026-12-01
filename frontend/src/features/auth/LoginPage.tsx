@@ -6,6 +6,19 @@ import { useIsAuthenticated } from "@/shared/api/auth";
 import { ApiError } from "@/shared/api/client";
 import { useLogin } from "@/shared/api/hooks";
 
+/** Разрешаем только внутренние URL, чтобы подменённое history.state не было open redirect. */
+function internalReturnAddress(value: unknown): string {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/";
+
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin || url.pathname === "/login") return "/";
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/";
+  }
+}
+
 /**
  * Экран входа.
  *
@@ -14,7 +27,8 @@ import { useLogin } from "@/shared/api/hooks";
  */
 export function LoginPage() {
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { from?: string } };
+  const location = useLocation() as { state?: { from?: unknown } };
+  const returnAddress = internalReturnAddress(location.state?.from);
   const authenticated = useIsAuthenticated();
   const login = useLogin();
   const [email, setEmail] = useState("");
@@ -30,7 +44,7 @@ export function LoginPage() {
     login.mutate(
       { email, password },
       {
-        onSuccess: () => navigate(location.state?.from ?? "/", { replace: true }),
+        onSuccess: () => navigate(returnAddress, { replace: true }),
         onError: (err) => {
           if (err instanceof ApiError && err.status === 429) {
             setError("Слишком много попыток входа. Подождите минуту.");

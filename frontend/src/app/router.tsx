@@ -1,10 +1,18 @@
-import { Suspense, lazy } from "react";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
+import { Suspense, lazy, useEffect, useRef } from "react";
+import {
+  createBrowserRouter,
+  Navigate,
+  RouterProvider,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { AppShell } from "@/app/layout/AppShell";
 import { RequireAuth } from "@/app/RequireAuth";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { KanbanPage } from "@/features/crm/KanbanPage";
 import { LeadFormPage } from "@/features/crm/LeadFormPage";
+import { useMe } from "@/shared/api/hooks";
+import { writeUiView } from "@/shared/lib/ui-view";
 
 // Страницы загружаются отдельно: тяжёлые разделы не входят в стартовый
 // пакет.
@@ -62,6 +70,49 @@ function AdminIndex() {
   return <Navigate to="users" replace />;
 }
 
+/**
+ * Явный вход в новый вид: сначала подтверждаем профиль уже вошедшего
+ * пользователя, записываем его личное предпочтение и только затем открываем
+ * настоящую CRM. Неизвестный `board` остаётся лишь URL-фильтром — доступ
+ * по-прежнему определяет роль в `KanbanPage` и сервер.
+ */
+function Crm2Entry() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const profile = useMe();
+  const redirected = useRef(false);
+
+  useEffect(() => {
+    if (!profile.isSuccess || !profile.data || redirected.current) return;
+
+    redirected.current = true;
+    writeUiView(profile.data.id, "new");
+    navigate({ pathname: "/crm", search: location.search, hash: location.hash }, { replace: true });
+  }, [location.hash, location.search, navigate, profile.data, profile.isSuccess]);
+
+  if (profile.isError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-5 text-center text-sm">
+        <div className="max-w-sm">
+          <p role="alert" className="text-odoo-danger">
+            Не удалось загрузить профиль. Вид не переключён.
+          </p>
+          <button
+            type="button"
+            className="mt-3 rounded-md border border-odoo-border bg-odoo-surface px-3 py-2 font-medium text-odoo-text hover:bg-odoo-surface-hover disabled:opacity-60"
+            onClick={() => void profile.refetch()}
+            disabled={profile.isFetching}
+          >
+            {profile.isFetching ? "Проверяем…" : "Повторить"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return <RouteFallback />;
+}
+
 const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   {
@@ -79,6 +130,14 @@ const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <KanbanPage />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: "/crm2",
+    element: (
+      <RequireAuth>
+        <Crm2Entry />
       </RequireAuth>
     ),
   },
