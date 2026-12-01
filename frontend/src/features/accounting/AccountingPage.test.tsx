@@ -15,13 +15,20 @@ let server: FakeServer | undefined;
 const DEVELOPMENT_DESCRIPTION =
   "Раздел в разработке — скоро здесь появятся счета, банк и кассовые операции";
 const NEW_DESCRIPTION =
-  "Счета, банковские выписки и кассовые операции пока не подключены. Карточки ниже показывают только названия разделов.";
+  "Бухгалтерские данные и операции пока не подключены. Ниже — только статичные названия блоков и краткие пояснения.";
 const PREVIEW_TITLES = [
   "Счета клиентам",
   "Счета поставщикам",
   "Банк",
   "Наличные",
   "Разные операции",
+] as const;
+const PREVIEW_CAPTIONS = [
+  "Выставление и оплата",
+  "Перевозчики и подрядчики",
+  "Выписки и сверка",
+  "Касса",
+  "Корректировки",
 ] as const;
 const LEGACY_PREVIEW_TITLES = [
   "Счета-фактуры для клиентов",
@@ -160,16 +167,25 @@ it.each([
     expect(information).toBeVisible();
     expect(information.closest('[aria-hidden="true"]')).toBeNull();
 
+    const commonCard = container.querySelector(".accounting-new-view__card");
+    expect(container.querySelectorAll(".accounting-new-view__card")).toHaveLength(1);
+    expect(commonCard).toContainElement(information);
+
     const previewSection = screen.getByRole("region", {
       name: "Предварительный обзор разделов бухгалтерии",
     });
+    expect(commonCard).toContainElement(previewSection);
     const previews = within(previewSection).getAllByRole("article");
     expect(previews).toHaveLength(5);
     expect(container.querySelectorAll("[data-accounting-preview]")).toHaveLength(5);
-    for (const title of PREVIEW_TITLES) {
-      const heading = within(previewSection).getByRole("heading", { level: 2, name: title });
+    for (const [index, title] of PREVIEW_TITLES.entries()) {
+      const article = previews[index];
+      const heading = within(article).getByRole("heading", { level: 2, name: title });
+      const caption = within(article).getByText(PREVIEW_CAPTIONS[index]);
       expect(heading).toBeVisible();
       expect(heading.closest("[aria-hidden='true']")).toBeNull();
+      expect(caption).toBeVisible();
+      expect(caption.closest("[aria-hidden='true']")).toBeNull();
     }
     expect(
       previewSection.querySelectorAll("a, button, input, select, textarea, [tabindex]").length,

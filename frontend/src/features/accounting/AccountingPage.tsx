@@ -11,54 +11,76 @@ const TEASER_CARDS: { title: string; icon: typeof Landmark; bars: number[] }[] =
   { title: "Разные операции", icon: Banknote, bars: [30, 30, 45, 35, 50, 40] },
 ];
 
-const ACCOUNTING_PREVIEWS: { id: string; title: string; icon: LucideIcon }[] = [
-  { id: "client-invoices", title: "Счета клиентам", icon: FileText },
-  { id: "supplier-invoices", title: "Счета поставщикам", icon: Receipt },
-  { id: "bank", title: "Банк", icon: Landmark },
-  { id: "cash", title: "Наличные", icon: Wallet },
-  { id: "miscellaneous", title: "Разные операции", icon: Banknote },
+const ACCOUNTING_PREVIEWS: {
+  id: string;
+  title: string;
+  caption: string;
+  icon: LucideIcon;
+}[] = [
+  {
+    id: "client-invoices",
+    title: "Счета клиентам",
+    caption: "Выставление и оплата",
+    icon: FileText,
+  },
+  {
+    id: "supplier-invoices",
+    title: "Счета поставщикам",
+    caption: "Перевозчики и подрядчики",
+    icon: Receipt,
+  },
+  { id: "bank", title: "Банк", caption: "Выписки и сверка", icon: Landmark },
+  { id: "cash", title: "Наличные", caption: "Касса", icon: Wallet },
+  {
+    id: "miscellaneous",
+    title: "Разные операции",
+    caption: "Корректировки",
+    icon: Banknote,
+  },
 ];
 
 function NewAccountingView() {
   return (
     <div className="accounting-new-view">
-      <section
-        className="accounting-new-view__notice"
-        aria-labelledby="accounting-development-title"
-      >
-        <span className="accounting-new-view__notice-icon" aria-hidden="true">
-          <Landmark aria-hidden="true" focusable="false" />
-        </span>
-        <div className="accounting-new-view__notice-copy">
-          <h1 id="accounting-development-title" className="accounting-new-view__notice-title">
-            Раздел в разработке
-          </h1>
-          <p className="accounting-new-view__notice-description">
-            Счета, банковские выписки и кассовые операции пока не подключены. Карточки ниже
-            показывают только названия разделов.
-          </p>
+      <section className="accounting-new-view__card" aria-labelledby="accounting-development-title">
+        <div className="accounting-new-view__notice">
+          <span className="accounting-new-view__notice-icon" aria-hidden="true">
+            <Landmark aria-hidden="true" focusable="false" />
+          </span>
+          <div className="accounting-new-view__notice-copy">
+            <h1 id="accounting-development-title" className="accounting-new-view__notice-title">
+              Раздел в разработке
+            </h1>
+            <p className="accounting-new-view__notice-description">
+              Бухгалтерские данные и операции пока не подключены. Ниже — только статичные названия
+              блоков и краткие пояснения.
+            </p>
+          </div>
         </div>
-      </section>
 
-      <section
-        className="accounting-new-view__grid"
-        aria-label="Предварительный обзор разделов бухгалтерии"
-      >
-        {ACCOUNTING_PREVIEWS.map(({ id, title, icon: Icon }) => (
-          <article
-            key={id}
-            className="accounting-new-view__preview"
-            aria-labelledby={`accounting-preview-${id}`}
-            data-accounting-preview
-          >
-            <h2 id={`accounting-preview-${id}`} className="accounting-new-view__preview-title">
-              {title}
-            </h2>
-            <span className="accounting-new-view__preview-icon" aria-hidden="true">
-              <Icon aria-hidden="true" focusable="false" />
-            </span>
-          </article>
-        ))}
+        <section
+          className="accounting-new-view__grid"
+          aria-label="Предварительный обзор разделов бухгалтерии"
+        >
+          {ACCOUNTING_PREVIEWS.map(({ id, title, caption, icon: Icon }) => (
+            <article
+              key={id}
+              className="accounting-new-view__preview"
+              aria-labelledby={`accounting-preview-${id}`}
+              data-accounting-preview
+            >
+              <div className="accounting-new-view__preview-top">
+                <h2 id={`accounting-preview-${id}`} className="accounting-new-view__preview-title">
+                  {title}
+                </h2>
+                <span className="accounting-new-view__preview-icon" aria-hidden="true">
+                  <Icon aria-hidden="true" focusable="false" />
+                </span>
+              </div>
+              <p className="accounting-new-view__preview-caption">{caption}</p>
+            </article>
+          ))}
+        </section>
       </section>
     </div>
   );

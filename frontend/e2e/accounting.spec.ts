@@ -18,6 +18,13 @@ const PREVIEW_TITLES = [
   "Наличные",
   "Разные операции",
 ] as const;
+const PREVIEW_CAPTIONS = [
+  "Выставление и оплата",
+  "Перевозчики и подрядчики",
+  "Выписки и сверка",
+  "Касса",
+  "Корректировки",
+] as const;
 const VIEWPORTS = [
   { width: 1568, height: 720 },
   { width: 1568, height: 680 },
@@ -146,6 +153,18 @@ async function expectNoPageOverflow(page: Page, width: number) {
   expect(sizes.body, `ширина body при viewport ${width}px`).toBeLessThanOrEqual(width + 1);
 }
 
+async function expectAccountingColumns(page: Page, width: number, expectedColumns: number) {
+  const actualColumns = await page.locator(".accounting-new-view__grid").evaluate((grid) => {
+    const columnStarts: number[] = [];
+    for (const preview of grid.querySelectorAll<HTMLElement>("[data-accounting-preview]")) {
+      const left = preview.getBoundingClientRect().left;
+      if (!columnStarts.some((start) => Math.abs(start - left) < 1)) columnStarts.push(left);
+    }
+    return columnStarts.length;
+  });
+  expect(actualColumns, `число колонок бухгалтерии при ширине ${width}px`).toBe(expectedColumns);
+}
+
 async function expectNoClippedText(page: Page, view: UiView) {
   const selectors =
     view === "new"
@@ -153,6 +172,7 @@ async function expectNoClippedText(page: Page, view: UiView) {
           ".accounting-new-view__notice-title",
           ".accounting-new-view__notice-description",
           ".accounting-new-view__preview-title",
+          ".accounting-new-view__preview-caption",
         ]
       : [
           "[data-accounting-page] h1",
@@ -172,7 +192,8 @@ async function expectNoClippedText(page: Page, view: UiView) {
 
 async function expectNewViewStyles(page: Page, theme: Theme) {
   const measured = await page.evaluate(() => {
-    const page = document.querySelector<HTMLElement>("[data-accounting-page]");
+    const accountingPage = document.querySelector<HTMLElement>("[data-accounting-page]");
+    const commonCard = document.querySelector<HTMLElement>(".accounting-new-view__card");
     const notice = document.querySelector<HTMLElement>(".accounting-new-view__notice");
     const noticeTitle = document.querySelector<HTMLElement>(".accounting-new-view__notice-title");
     const description = document.querySelector<HTMLElement>(
@@ -186,7 +207,8 @@ async function expectNewViewStyles(page: Page, theme: Theme) {
     const previewIcon = document.querySelector<HTMLElement>(".accounting-new-view__preview-icon");
     const previewSvg = previewIcon?.querySelector<SVGElement>("svg");
     if (
-      !page ||
+      !accountingPage ||
+      !commonCard ||
       !notice ||
       !noticeTitle ||
       !description ||
@@ -202,11 +224,20 @@ async function expectNewViewStyles(page: Page, theme: Theme) {
     }
     const style = (element: Element) => getComputedStyle(element);
     return {
-      pageBackground: style(page).backgroundColor,
-      pageText: style(page).color,
+      pageBackground: style(accountingPage).backgroundColor,
+      pageText: style(accountingPage).color,
+      commonCardCount: document.querySelectorAll(".accounting-new-view__card").length,
+      commonCardContainsNotice: notice.parentElement === commonCard,
+      commonCardContainsGrid: grid.parentElement === commonCard,
+      commonCardBackground: style(commonCard).backgroundColor,
+      commonCardBorder: style(commonCard).borderTopColor,
+      commonCardRadius: style(commonCard).borderTopLeftRadius,
+      commonCardPadding: style(commonCard).padding,
+      commonCardShadow: style(commonCard).boxShadow !== "none",
       noticeBackground: style(notice).backgroundColor,
-      noticeBorder: style(notice).borderTopColor,
-      noticeRadius: style(notice).borderTopLeftRadius,
+      noticeBorderWidth: style(notice).borderTopWidth,
+      noticePadding: style(notice).padding,
+      noticeShadow: style(notice).boxShadow,
       noticeTitleColor: style(noticeTitle).color,
       descriptionColor: style(description).color,
       noticeIconBackground: style(noticeIcon).backgroundColor,
@@ -230,9 +261,18 @@ async function expectNewViewStyles(page: Page, theme: Theme) {
   expect(measured).toEqual({
     pageBackground: expected.background,
     pageText: expected.ink,
-    noticeBackground: expected.surface,
-    noticeBorder: expected.line,
-    noticeRadius: "12px",
+    commonCardCount: 1,
+    commonCardContainsNotice: true,
+    commonCardContainsGrid: true,
+    commonCardBackground: expected.surface,
+    commonCardBorder: expected.line,
+    commonCardRadius: "12px",
+    commonCardPadding: "24px",
+    commonCardShadow: true,
+    noticeBackground: "rgba(0, 0, 0, 0)",
+    noticeBorderWidth: "0px",
+    noticePadding: "0px",
+    noticeShadow: "none",
     noticeTitleColor: expected.ink,
     descriptionColor: expected.secondaryInk,
     noticeIconBackground: expected.warningSoft,
@@ -286,11 +326,12 @@ async function expectAllPreviewsReachableByScrolling(page: Page) {
     name: "Предварительный обзор разделов бухгалтерии",
   });
   await expect(previewSection.getByRole("article")).toHaveCount(5);
-  for (const title of PREVIEW_TITLES) {
+  for (const [index, title] of PREVIEW_TITLES.entries()) {
     const article = page.getByRole("article", { name: title });
     await article.scrollIntoViewIfNeeded();
     await expect(article).toBeInViewport();
     await expect(article.getByRole("heading", { level: 2, name: title })).toBeVisible();
+    await expect(article.getByText(PREVIEW_CAPTIONS[index])).toBeVisible();
     expect(await article.getAttribute("tabindex")).toBeNull();
     expect(await article.evaluate((element) => element.closest('[aria-hidden="true"]'))).toBeNull();
     expect(
@@ -399,6 +440,9 @@ test("темы, контроль legacy и адаптивная геометри
         await page.evaluate(() => window.scrollTo(0, 0));
         await expectNoPageOverflow(page, viewport.width);
         await expectNoClippedText(page, view);
+        if (view === "new" && viewport.width <= 900) {
+          await expectAccountingColumns(page, viewport.width, viewport.width <= 680 ? 1 : 2);
+        }
 
         const contentBounds = await page.locator("[data-accounting-page]").evaluate((element) => {
           const rect = element.getBoundingClientRect();
