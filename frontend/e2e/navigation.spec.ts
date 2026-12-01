@@ -138,7 +138,7 @@ test("защищённый /crm2 после входа открывает нас
   });
   await expectUiView(page, "new");
   await expect(page.locator(".crm-app-shell")).toHaveAttribute("data-shell-mode", "new");
-  await expect(page.getByText("Проверка доступа — чужой активный", { exact: true })).toBeVisible();
+  await expect(page.getByText("Проверка доступа — чужая активная", { exact: true })).toBeVisible();
 
   // Перезагрузка работает уже на настоящем маршруте и восстанавливает выбор.
   await page.reload();
@@ -146,7 +146,7 @@ test("защищённый /crm2 после входа открывает нас
     (url) => url.pathname === "/crm" && url.searchParams.get("board") === "3",
   );
   await expectUiView(page, "new");
-  await expect(page.getByText("Проверка доступа — чужой активный", { exact: true })).toBeVisible();
+  await expect(page.getByText("Проверка доступа — чужая активная", { exact: true })).toBeVisible();
 
   // Повторный явный вход не оставляет /crm2 в истории и не запускает цикл.
   await page.goto("/crm");

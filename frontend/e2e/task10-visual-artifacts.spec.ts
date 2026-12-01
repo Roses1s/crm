@@ -255,7 +255,8 @@ test("артефакты и геометрическая сверка CRM с з�
             expect(referenceMetrics.sidebar?.width).toBe(228);
           } else {
             expect(crmMetrics.sidebar?.width).toBe(288);
-            expect(referenceMetrics.sidebar?.width).toBe(268);
+            // compact.css is loaded after the reference's mobile shell rule and wins the cascade.
+            expect(referenceMetrics.sidebar?.width).toBe(228);
           }
           if (viewport.width > 680) {
             // На широких экранах оба итоговых каскада используют колонку 258 px.
@@ -308,7 +309,7 @@ test("артефакты и геометрическая сверка CRM с з�
       comparison:
         "paired viewport screenshots and final computed geometry; no pixel-diff threshold",
       knownResponsiveDifference:
-        "At widths <=680px the reference stacks board columns while the accepted CRM keeps a 258px horizontal lane; the mobile drawer is 268px in the reference and 288px in CRM at widths <=900px. Captured and reported without changing accepted task 2/3 behavior.",
+        "At widths <=680px the reference stacks board columns while the accepted CRM keeps a 258px horizontal lane. The final reference cascade keeps a 228px sidebar at widths <=900px, while CRM uses a 288px mobile drawer. Captured and reported without changing accepted task 2/3 behavior.",
       fontRequests: {
         crmGoogleFonts: [...externalFontRequests],
         referenceGoogleFonts: "blocked for offline deterministic capture",
