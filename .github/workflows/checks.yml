@@ -354,7 +354,7 @@ jobs:
           ENVIRONMENT: local
           DESIGN_REFERENCE_DIR: /tmp/crm-design-reference
           DESIGN_REFERENCE_URL: http://127.0.0.1:5174
-        run: npm run test:e2e
+        run: npm run test:e2e -- e2e/task10-visual-artifacts.spec.ts --retries=0 --repeat-each=3
 
       - name: Сохранить отчёт Playwright
         if: always()

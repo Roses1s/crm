@@ -1,6 +1,10 @@
 import { writeFile } from "node:fs/promises";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type Request, type TestInfo } from "@playwright/test";
+
+// Эта длинная visual-matrix спецификация должна сообщать исходный результат,
+// а не скрывать воспроизводимое расхождение автоматическим retry из CI.
+test.describe.configure({ retries: 0 });
 
 const EMAIL = "playwright@crmdetroid.ru";
 const PASSWORD = "BrowserTest123!";
@@ -425,6 +429,140 @@ async function setReferenceTheme(page: Page, theme: Theme) {
   await expect(root).toHaveAttribute("data-theme", theme);
 }
 
+type RequestDiagnosticState = {
+  pending: Map<Request, string>;
+  failed: string[];
+};
+
+const requestDiagnosticStates = new WeakMap<Page, RequestDiagnosticState>();
+
+function trackPageRequests(page: Page) {
+  const state: RequestDiagnosticState = { pending: new Map(), failed: [] };
+  requestDiagnosticStates.set(page, state);
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    state.pending.set(request, `${request.method()} ${url.pathname}${url.search}`);
+  });
+  page.on("requestfinished", (request) => state.pending.delete(request));
+  page.on("requestfailed", (request) => {
+    state.pending.delete(request);
+    const url = new URL(request.url());
+    state.failed.push(
+      `${request.method()} ${url.pathname}${url.search}: ${request.failure()?.errorText ?? "failed"}`,
+    );
+    if (state.failed.length > 12) state.failed.shift();
+  });
+}
+
+async function readOverflowDiagnosticSample(page: Page, phase: string) {
+  const dom = await page.evaluate((samplePhase) => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const describe = (element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const text = element.innerText?.replace(/\\s+/g, " ").trim() ?? "";
+      return {
+        element: `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}${[
+          ...element.classList,
+        ]
+          .slice(0, 5)
+          .map((name) => `.${name}`)
+          .join("")}`,
+        text: text.slice(0, 100),
+        rect: [rect.left, rect.top, rect.right, rect.bottom].map(
+          (value) => Math.round(value * 100) / 100,
+        ),
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+        overflowX: style.overflowX,
+        display: style.display,
+        visibility: style.visibility,
+        position: style.position,
+        transform: style.transform,
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        lineHeight: style.lineHeight,
+        whiteSpace: style.whiteSpace,
+        minWidth: style.minWidth,
+        flexShrink: style.flexShrink,
+        gridTemplateColumns: style.gridTemplateColumns,
+      };
+    };
+    const elements = [...document.body.querySelectorAll<HTMLElement>("*")];
+    const outsideRight = elements
+      .map((element, index) => ({ element, index, rect: element.getBoundingClientRect() }))
+      .filter(({ rect }) => rect.width > 0 && rect.right > viewport.width + 1)
+      .sort((left, right) => right.rect.right - left.rect.right || right.index - left.index)
+      .slice(0, 12)
+      .map(({ element }) => describe(element));
+    const visibleIndicators = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[aria-busy="true"], [role="progressbar"], [data-loading="true"], .nv-skeleton, .crm-customers-loading, .crm-shipments-loading, .crm-lead-list__skeleton',
+      ),
+    ]
+      .filter((element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0 && style.display !== "none";
+      })
+      .slice(0, 12)
+      .map((element) => ({
+        ...describe(element),
+        ariaBusy: element.getAttribute("aria-busy"),
+        role: element.getAttribute("role"),
+      }));
+    const fontFaces = [...document.fonts].map((face) => ({
+      family: face.family,
+      status: face.status,
+      weight: face.weight,
+      style: face.style,
+    }));
+
+    return {
+      phase: samplePhase,
+      capturedAt: Math.round(performance.now() * 100) / 100,
+      url: `${window.location.pathname}${window.location.search}${window.location.hash}`,
+      title: document.title,
+      readyState: document.readyState,
+      viewport,
+      document: {
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        bodyClientWidth: document.body.clientWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+      },
+      app: {
+        uiView: document.documentElement.getAttribute("data-ui"),
+        shellMode:
+          document.querySelector(".crm-app-shell")?.getAttribute("data-shell-mode") ?? null,
+        theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
+        busyCount: document.querySelectorAll('[aria-busy="true"]').length,
+        loadingIndicatorCount: document.querySelectorAll(
+          '[role="progressbar"], [data-loading="true"], .nv-skeleton, .crm-customers-loading, .crm-shipments-loading, .crm-lead-list__skeleton',
+        ).length,
+      },
+      fonts: {
+        status: document.fonts.status,
+        count: fontFaces.length,
+        faces: fontFaces.slice(0, 20),
+        interVariableAvailable: document.fonts.check('400 16px "Inter Variable"'),
+        jetBrainsMonoAvailable: document.fonts.check('400 16px "JetBrains Mono Variable"'),
+        bodyFamily: getComputedStyle(document.body).fontFamily,
+      },
+      visibleIndicators,
+      outsideRight,
+    };
+  }, phase);
+  const requestState = requestDiagnosticStates.get(page);
+  return {
+    ...dom,
+    requests: {
+      pending: [...(requestState?.pending.values() ?? [])].slice(-12),
+      recentFailures: requestState?.failed.slice(-8) ?? [],
+    },
+  };
+}
+
 async function capture(
   page: Page,
   testInfo: TestInfo,
@@ -432,8 +570,16 @@ async function capture(
   assertNoOverflow = true,
   boardSelector?: string,
 ) {
-  await page.evaluate(async (selector) => {
+  const fontReadiness = await page.evaluate(async (selector) => {
+    const before = {
+      status: document.fonts.status,
+      faces: [...document.fonts].map((face) => ({ family: face.family, status: face.status })),
+    };
     await document.fonts.ready;
+    const after = {
+      status: document.fonts.status,
+      faces: [...document.fonts].map((face) => ({ family: face.family, status: face.status })),
+    };
     window.scrollTo(0, 0);
     if (selector) {
       const board = document.querySelector<HTMLElement>(selector);
@@ -443,21 +589,64 @@ async function capture(
         window.scrollTo(0, Math.max(0, board.getBoundingClientRect().top - topbarHeight));
       }
     }
+    return { before, after };
   }, boardSelector);
   const dimensions = await page.evaluate(() => ({
+    at: Math.round(performance.now() * 100) / 100,
+    url: `${window.location.pathname}${window.location.search}${window.location.hash}`,
+    readyState: document.readyState,
+    theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
     viewport: window.innerWidth,
     body: document.body.scrollWidth,
     document: document.documentElement.scrollWidth,
+    fonts: document.fonts.status,
   }));
   if (assertNoOverflow) {
-    expect(
-      dimensions.document,
-      `Горизонтальный overflow документа в ${name}: ${dimensions.document}px при viewport ${dimensions.viewport}px`,
-    ).toBeLessThanOrEqual(dimensions.viewport + 1);
-    expect(
-      dimensions.body,
-      `Горизонтальный overflow body в ${name}: ${dimensions.body}px при viewport ${dimensions.viewport}px`,
-    ).toBeLessThanOrEqual(dimensions.viewport + 1);
+    const limit = dimensions.viewport + 1;
+    if (dimensions.document > limit || dimensions.body > limit) {
+      const diagnostic = {
+        case: name,
+        firstMeasurement: dimensions,
+        fontReadiness,
+        samples: [await readOverflowDiagnosticSample(page, "immediate")],
+      };
+      const screenshotPath = testInfo.outputPath(`${name}-overflow.png`);
+      await page.screenshot({
+        path: screenshotPath,
+        fullPage: false,
+        animations: "disabled",
+        caret: "hide",
+      });
+      await testInfo.attach(`${name}-overflow.png`, {
+        path: screenshotPath,
+        contentType: "image/png",
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      diagnostic.samples.push(
+        await readOverflowDiagnosticSample(page, "after-two-animation-frames"),
+      );
+      await page.waitForTimeout(250);
+      diagnostic.samples.push(await readOverflowDiagnosticSample(page, "after-250ms"));
+      const diagnosticJson = JSON.stringify(diagnostic, null, 2);
+      await testInfo.attach(`${name}-overflow.json`, {
+        body: Buffer.from(diagnosticJson),
+        contentType: "application/json",
+      });
+      const failureContext = `${name}; исходное измерение: ${JSON.stringify(dimensions)}; диагностика (шрифты, загрузка, крайние элементы и повторные измерения): ${diagnosticJson}`;
+      expect(
+        dimensions.document,
+        `Горизонтальный overflow документа: ${failureContext}`,
+      ).toBeLessThanOrEqual(limit);
+      expect(
+        dimensions.body,
+        `Горизонтальный overflow body: ${failureContext}`,
+      ).toBeLessThanOrEqual(limit);
+    }
   }
   await page.screenshot({
     path: testInfo.outputPath(`${name}.png`),
@@ -1009,6 +1198,7 @@ test("артефакты и геометрическая сверка CRM с з�
 
   // Сам переход /crm2 проходит настоящий RequireAuth и после входа оставляет
   // человека на живой /crm, выбрав его профильный вид.
+  trackPageRequests(page);
   const externalFontRequests = new Set<string>();
   page.on("request", (request) => {
     const hostname = new URL(request.url()).hostname;
