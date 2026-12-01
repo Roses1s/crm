@@ -48,12 +48,14 @@ discovery — **45 сценариев**. Локальный Chromium и тест
 `--check`, frontend Prettier и `git diff --check` прошли. GitHub Actions
 [46576625142](https://github.com/Roses1s/crm/actions/runs/46576625142) на SHA
 `716ceba922b6193cea97a8445af69749a1ca52f7` прошёл **6/6 jobs**; Browser job —
-**45 passed (4.8m)**, flaky в сводке не отмечены. Этот успешный прогон запускал
-Chromium на изолированной тестовой БД; backend PostgreSQL/Valkey, frontend,
-Docker и Nginx тоже прошли. Для передачи требуется полный зелёный workflow на
-последнем tip ветки (включая обновлённый lockfile); затем следующий продуктовый
-шаг — независимая приёмка № 9. Самостоятельно не принимать. № 10, `/crm2` и
-production не начинать.
+**45 passed (4.8m)**. После patch-обновления lockfile полный workflow
+[46580103115](https://github.com/Roses1s/crm/actions/runs/46580103115) на SHA
+`d85dde75eb945568f2b11ad35783fbf97c63204a` также прошёл **6/6 jobs**; Browser —
+**45 passed (3.8m)**, flaky в сводке не отмечены. Этот прогон проверил
+Chromium, новый lockfile/audit, PostgreSQL/Valkey, Docker, Nginx и snapshot.
+Для передачи требуется зелёный полный workflow на последнем tip ветки; затем
+следующий продуктовый шаг — независимая приёмка № 9. Самостоятельно не
+принимать. № 10, `/crm2` и production не начинать.
 
 **Принятие предыдущего этапа:** владелец подтвердил № 8 на SHA
 `7703385c4b32258aaa458351f05079d0c8cdfb61`; исправлений не требуется. Полный CI

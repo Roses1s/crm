@@ -45,16 +45,19 @@ PURE-комментариях Zod и чанке >500 kB.
 
 Первый GitHub Actions
 [46576625142](https://github.com/Roses1s/crm/actions/runs/46576625142) на SHA
-`716ceba922b6193cea97a8445af69749a1ca52f7` прошёл **6/6 jobs**. Browser job
-запустил Chromium на изолированной тестовой БД: **45 passed (4.8m)**; flaky в
-итоговой сводке не отмечены. Следующий шаг CI должен также проверить обновлённый
-lockfile на tip ветки; для передачи требуется зелёный полный workflow последнего
-SHA. `python scripts/snapshot.py` и `--check`, frontend Prettier и
-`git diff --check` прошли; `docs/SNAPSHOT.md` обновлён штатным генератором.
-Локальный Chromium и тестовая БД недоступны, поэтому отдельный локальный browser
-run и ручной визуальный просмотр не проводились. Последний не подменяется
-автоматическими computed-style проверками. № 9 не принимать самостоятельно;
-передать на независимую приёмку. № 10, `/crm2` и production вне объёма.
+`716ceba922b6193cea97a8445af69749a1ca52f7` прошёл **6/6 jobs**; browser —
+**45 passed (4.8m)** на изолированной тестовой БД. После обновления lockfile
+полный workflow [46580103115](https://github.com/Roses1s/crm/actions/runs/46580103115)
+на SHA `d85dde75eb945568f2b11ad35783fbf97c63204a` прошёл **6/6 jobs**; browser —
+**45 passed (3.8m)**, flaky в сводке не отмечены. Он проверил patched lockfile,
+сборку, аудит с нулём уязвимостей, Chromium, PostgreSQL/Valkey, Docker, Nginx и
+SNAPSHOT. Для передачи необходим зелёный полный workflow последнего SHA ветки.
+`python scripts/snapshot.py` и `--check`, frontend Prettier и `git diff --check`
+прошли; `docs/SNAPSHOT.md` обновлён штатным генератором. Локальный Chromium и
+тестовая БД недоступны, поэтому отдельный локальный browser run и ручной
+визуальный просмотр не проводились; последний не подменяется автоматическими
+computed-style проверками. № 9 не принимать самостоятельно; передать на
+независимую приёмку. № 10, `/crm2` и production вне объёма.
 
 ## Задание № 8 — администрирование (принято владельцем)
 
