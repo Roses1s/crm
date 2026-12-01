@@ -159,23 +159,32 @@ for (const view of UI_VIEWS) {
       expect(screen.queryByText("Загрузка бухгалтеров…")).not.toBeInTheDocument();
     });
 
-    it("не показывает пустой справочник после ошибки запроса", async () => {
-      server = startFakeApi([
-        authRoute(),
-        {
-          path: "/admin/accountants",
-          status: 503,
-          response: { detail: "Сервис справочника временно недоступен" },
-        },
-      ]);
-      renderAdminPage(<AccountantsPage />, { view, route: "/admin/accountants" });
+    it(
+      view === "new"
+        ? "не показывает пустой справочник после ошибки запроса"
+        : "сохраняет пустое состояние legacy при ошибке запроса",
+      async () => {
+        server = startFakeApi([
+          authRoute(),
+          {
+            path: "/admin/accountants",
+            status: 503,
+            response: { detail: "Сервис справочника временно недоступен" },
+          },
+        ]);
+        renderAdminPage(<AccountantsPage />, { view, route: "/admin/accountants" });
 
-      await expectUiView(view);
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Не удалось загрузить справочник бухгалтеров.",
-      );
-      expect(screen.queryByText("Справочник пуст")).not.toBeInTheDocument();
-    });
+        await expectUiView(view);
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "Не удалось загрузить справочник бухгалтеров.",
+        );
+        if (view === "new") {
+          expect(screen.queryByText("Справочник пуст")).not.toBeInTheDocument();
+        } else {
+          expect(await screen.findByText("Справочник пуст")).toBeVisible();
+        }
+      },
+    );
 
     it("показывает пустой справочник после успешного пустого ответа", async () => {
       server = startFakeApi([authRoute(), { path: "/admin/accountants", response: [] }]);

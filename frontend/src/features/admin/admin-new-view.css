@@ -158,6 +158,27 @@ html[data-ui="new"] .nv-admin-panel__error {
   line-height: 1.45;
 }
 
+html[data-ui="new"] .nv-admin-panel__query-status,
+html[data-ui="new"] .nv-admin-panel__query-error {
+  margin: 12px 18px;
+  border: 1px solid var(--nv-line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+html[data-ui="new"] .nv-admin-panel__query-status {
+  background: var(--nv-surface-2);
+  color: var(--nv-ink-2);
+}
+
+html[data-ui="new"] .nv-admin-panel__query-error {
+  border-color: color-mix(in srgb, var(--nv-danger) 23%, transparent);
+  background: var(--nv-danger-soft);
+  color: var(--nv-danger);
+}
+
 html[data-ui="new"] .nv-admin-table-scroll {
   position: relative;
   max-width: 100%;

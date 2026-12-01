@@ -23,6 +23,12 @@ type BackupsFixture = {
   is_stale: boolean;
 };
 
+type ControlledUsersResponse = {
+  gate?: Promise<void>;
+  status?: number;
+  body?: unknown;
+};
+type MockAdminApiOptions = { usersResponse?: ControlledUsersResponse };
 type MockAdminApi = {
   calls: ApiCall[];
   users: () => UserFixture[];
@@ -158,7 +164,11 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, json: body });
 }
 
-async function installMockApi(page: Page, role: UserRole = "admin"): Promise<MockAdminApi> {
+async function installMockApi(
+  page: Page,
+  role: UserRole = "admin",
+  options: MockAdminApiOptions = {},
+): Promise<MockAdminApi> {
   let users = createUsers();
   let accountants = createAccountants();
   let backups = cloneBackups();
@@ -208,7 +218,12 @@ async function installMockApi(page: Page, role: UserRole = "admin"): Promise<Moc
     calls.push({ method, path, body });
 
     if (method === "GET" && path === "/admin/users") {
-      await fulfillJson(route, users);
+      if (options.usersResponse?.gate) await options.usersResponse.gate;
+      await fulfillJson(
+        route,
+        options.usersResponse?.body ?? users,
+        options.usersResponse?.status ?? 200,
+      );
       return;
     }
     if (method === "POST" && path === "/admin/users") {
@@ -347,8 +362,13 @@ async function signIn(page: Page, view: UiView, role: UserRole = "admin") {
   await expect(page.locator("html")).toHaveAttribute("data-ui", view);
 }
 
-async function openAdminPage(page: Page, view: UiView, role: UserRole = "admin") {
-  const api = await installMockApi(page, role);
+async function openAdminPage(
+  page: Page,
+  view: UiView,
+  role: UserRole = "admin",
+  options: MockAdminApiOptions = {},
+) {
+  const api = await installMockApi(page, role, options);
   await signIn(page, view, role);
   await page.goto("/admin");
   if (role === "admin") {
@@ -486,6 +506,36 @@ async function expectAdminColors(
   expect(measured.buttonColor).toBe("rgb(255, 255, 255)");
   expect(measured.shellBackground).toBe(palette.shell);
   expect(measured.bodyFont).toContain("Inter Variable");
+}
+
+async function readAdminMessageStyles(element: Locator) {
+  return element.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const probe = document.createElement("div");
+    probe.style.position = "fixed";
+    probe.style.visibility = "hidden";
+    probe.style.border = "1px solid color-mix(in srgb, var(--nv-danger) 23%, transparent)";
+    document.body.append(probe);
+    const dangerBorderColor = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return {
+      dangerBorderColor,
+      color: style.color,
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderTopColor,
+      borderStyle: style.borderTopStyle,
+      borderWidth: style.borderTopWidth,
+      borderRadius: style.borderTopLeftRadius,
+      paddingTop: style.paddingTop,
+      paddingRight: style.paddingRight,
+      fontSize: style.fontSize,
+      lineHeight: style.lineHeight,
+      marginTop: style.marginTop,
+      marginRight: style.marginRight,
+      marginBottom: style.marginBottom,
+      marginLeft: style.marginLeft,
+    };
+  });
 }
 
 async function expectLegacyAcceptedBase(
@@ -789,6 +839,93 @@ for (const view of UI_VIEWS) {
       api.calls.some((call) => call.method === "DELETE" && call.path.startsWith("/admin/backups/")),
     ).toBe(false);
     expect(api.backups().results.some((file) => file.name === BACKUP_NAME)).toBe(true);
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`пользователи: computed styles загрузки и ошибки (${theme})`, async ({ page }) => {
+    let releaseUsersResponse!: () => void;
+    const usersResponseGate = new Promise<void>((resolve) => {
+      releaseUsersResponse = resolve;
+    });
+    const api = await openAdminPage(page, "new", "admin", {
+      usersResponse: {
+        gate: usersResponseGate,
+        status: 503,
+        body: { detail: "Сервис пользователей временно недоступен" },
+      },
+    });
+
+    const loadingMessage = page.locator(".nv-admin-panel__query-status");
+    await expect(loadingMessage).toHaveText("Загрузка пользователей…");
+    await expect(loadingMessage).toBeVisible();
+    expect(api.calls.some((call) => call.method === "GET" && call.path === "/admin/users")).toBe(
+      true,
+    );
+
+    await setTheme(page, theme);
+    await waitForCssTransitions(page);
+    const loadingStyles = await readAdminMessageStyles(loadingMessage);
+    const statusPalette =
+      theme === "light"
+        ? {
+            color: "rgb(110, 107, 133)",
+            backgroundColor: "rgb(251, 250, 254)",
+            borderColor: "rgb(236, 234, 244)",
+          }
+        : {
+            color: "rgb(168, 164, 190)",
+            backgroundColor: "rgb(27, 29, 42)",
+            borderColor: "rgb(38, 42, 59)",
+          };
+    expect(loadingStyles).toMatchObject({
+      ...statusPalette,
+      borderStyle: "solid",
+      borderWidth: "1px",
+      borderRadius: "10px",
+      paddingTop: "8px",
+      paddingRight: "10px",
+      fontSize: "11px",
+      lineHeight: "16.5px",
+      marginTop: "12px",
+      marginRight: "18px",
+      marginBottom: "12px",
+      marginLeft: "18px",
+    });
+
+    releaseUsersResponse();
+    const errorMessage = page.locator(".nv-admin-panel__query-error");
+    await expect(errorMessage).toHaveText("Не удалось загрузить пользователей.");
+    await expect(errorMessage).toBeVisible();
+    await expect(loadingMessage).toHaveCount(0);
+    await expect(page.getByText("Список пользователей пуст")).toHaveCount(0);
+
+    const errorStyles = await readAdminMessageStyles(errorMessage);
+    const errorPalette =
+      theme === "light"
+        ? {
+            color: "rgb(229, 72, 77)",
+            backgroundColor: "rgb(255, 233, 236)",
+          }
+        : {
+            color: "rgb(255, 123, 129)",
+            backgroundColor: "rgb(43, 22, 28)",
+          };
+    expect(errorStyles).toMatchObject({
+      ...errorPalette,
+      borderColor: errorStyles.dangerBorderColor,
+      borderStyle: "solid",
+      borderWidth: "1px",
+      borderRadius: "10px",
+      paddingTop: "8px",
+      paddingRight: "10px",
+      fontSize: "11px",
+      lineHeight: "16.5px",
+      marginTop: "12px",
+      marginRight: "18px",
+      marginBottom: "12px",
+      marginLeft: "18px",
+    });
   });
 }
 
