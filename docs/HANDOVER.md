@@ -43,26 +43,28 @@ SHA.
 Локально прошли frontend lint, Prettier, `tsc -b`, строгая TypeScript-проверка
 E2E, discovery Playwright (50 сценариев), полный Vitest с coverage (756/756),
 production build и `npm audit --audit-level=high` (0 уязвимостей). Production
-bundle не содержит test-view hook. Chromium в локальной среде отсутствует,
-поэтому браузерный прогон ожидается в CI. Предыдущий run `46652393195` на SHA
-`5e7df50e71ac96072f74c1c53c1f823e8f161e04` упал (30 тестов) из-за устаревших
-ожиданий legacy. Следующий run `46660171604` на SHA
-`388a28692a8406ef83b84bccb8f32dada3b880f8` прошёл frontend, PostgreSQL/Valkey и
-Nginx, но browser дал **49/50**: RequireAuth проверял legacy-заголовок при новом
-виде. Ожидание исправлено. Backend snapshot был протухшим после нового unit-теста
-и пересобран; Docker build backend упал на внешнем curl к apt.postgresql.org
-(exit 35), причина сети неизвестна. Нужен новый полный CI после изменений.
-Backend Ruff, формат, mypy, полный pytest (branch coverage 71%), SQLite
-`alembic upgrade head` и `alembic check`, snapshot check, diff check и оба
-`pip-audit` прошли. Deployment-safety suite — 10/10.
+bundle не содержит test-view hook. Chromium в локальной среде отсутствует.
+Run [46661793792](https://github.com/Roses1s/crm/actions/runs/46661793792) на SHA
+`e3cc6d56dfa84abd4f4322efc821c699c46cd750` завершился **6/6 jobs success**;
+Playwright — **50 passed (5.4m)**, включая test-only legacy/new режимы. Артефакт
+browser report опубликован, PNG вручную не просматривались. Промежуточный run
+`46660171604` обнаружил неверное ожидание legacy-заголовка после RequireAuth при
+новом виде; исправлено. `docs/SNAPSHOT.md` пересобран после добавления unit-теста.
+Предыдущая Docker-ошибка `curl` к apt.postgresql.org (exit 35) не повторилась;
+причина первого сбоя не установлена. Backend Ruff, формат, mypy, полный pytest (branch
+coverage 71%), SQLite `alembic upgrade head` и `alembic check`, snapshot check,
+diff check и оба `pip-audit` прошли. Deployment-safety suite — 10/10.
+
+Каждый последующий коммит требует нового полного зелёного CI на его точном SHA;
+записанный run нельзя переносить на иной коммит.
 
 ## Дальше и ограничения
 
-1. Проверить финальный `git status` и полный diff, затем сохранить изменения на
-   этой ветке и отправить только в `arena/900b2a73-crm`.
-2. Дождаться всех GitHub Actions jobs, включая `browser-e2e`, на точном финальном
-   SHA. При красной/неоконченной проверке не подключаться к production; исправить
-   причину, повторить локальные проверки и дождаться зелёного CI на новом SHA.
+1. Проверить чистый `git status` после сохранения текущей документации; работать и
+   отправлять изменения только в `arena/900b2a73-crm`.
+2. Любой новый коммит требует полного зелёного GitHub Actions, включая browser
+   job, на собственном точном SHA; при красном/незавершённом CI production
+   запрещён.
 3. В этой задаче production не проверять и не выкладывать: отдельного запроса на
    это нет. Не открывать Arena Preview и не проводить ручной визуальный просмотр.
 4. Причина `401` при входе остаётся неизвестной; не заявлять, что она решена.

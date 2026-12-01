@@ -39,20 +39,24 @@ Playwright; production-сборка не содержит этот тестов�
 прошли (уязвимостей нет). Backend Ruff/format/mypy и полный pytest с branch
 coverage 71% прошли; SQLite `alembic upgrade head`/`alembic check`,
 `python scripts/snapshot.py --check`, `git diff --check` и оба `pip-audit`
-прошли. Deployment-safety suite — 10/10. Требуется дождаться полного CI на
-точном финальном SHA; при неуспехе production не проверять и не трогать. Локально
-Chromium отсутствует: E2E-файлы прошли строгую TypeScript-проверку, Playwright
-обнаруживает 50 сценариев, но браузерный прогон должен завершиться в CI.
-Предыдущий run `46652393195` на SHA `5e7df50e71ac96072f74c1c53c1f823e8f161e04`
-упал на 30 E2E-проверках, ожидавших legacy после входа. В run `46660171604` на
-SHA `388a28692a8406ef83b84bccb8f32dada3b880f8` frontend, PostgreSQL/Valkey и
-Nginx jobs прошли; browser завершился **49 passed / 1 failed**: RequireAuth
-сценарий после выбора нового вида продолжал ожидать legacy-заголовок бухгалтерии.
-Ожидание исправлено на новый экран «Раздел в разработке». Backend job также
-обнаружил протухший snapshot после нового unit-теста; `docs/SNAPSHOT.md`
-пересобран. Docker backend build упал на внешнем запросе к apt.postgresql.org
-(curl exit 35), причина доступности сети неизвестна. После этих изменений нужен
-новый полный CI на финальном SHA.
+прошли. Deployment-safety suite — 10/10. Chromium локально отсутствует; E2E
+файлы прошли строгую TypeScript-проверку, Playwright обнаруживает 50 сценариев.
+
+**Проверка реализации:** run
+[46661793792](https://github.com/Roses1s/crm/actions/runs/46661793792) завершился
+**6/6 jobs success** на SHA `e3cc6d56dfa84abd4f4322efc821c699c46cd750`.
+Chromium/Playwright — **50 passed (5.4m)**; frontend, backend, PostgreSQL/Valkey,
+Docker и Nginx прошли. `playwright-browser-report` (35,653,058 байт)
+опубликован; PNG вручную не просматривались по ограничению задачи. После этого
+результата обновлена только документация статуса/эстафеты; полный CI по-прежнему
+обязателен для точного финального SHA.
+
+Предыдущая диагностика: run `46652393195` на SHA
+`5e7df50e71ac96072f74c1c53c1f823e8f161e04` имел 30 E2E failures из-за ожидания
+legacy после входа. На промежуточном run `46660171604` было 49/50 Playwright;
+последний RequireAuth assertion исправлен на новый экран «Раздел в разработке».
+Там же был пересобран snapshot, который оказался устаревшим после нового unit-теста;
+curl exit 35 в Docker build не повторился, причина первого сбоя неизвестна.
 
 Production не проверялся и не выкладывался. Arena Preview и ручной визуальный
 просмотр не выполнялись по указанию владельца. Причина `401` при входе остаётся
