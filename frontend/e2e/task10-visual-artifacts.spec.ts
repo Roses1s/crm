@@ -662,14 +662,14 @@ async function capture(
             loadedFaces: sample.fonts.faces.filter((face) => face.status === "loaded").length,
             loadingFaces: sample.fonts.faces.filter((face) => face.status === "loading"),
           },
-          visibleIndicators: sample.visibleIndicators.map((indicator) => ({
+          visibleIndicators: sample.visibleIndicators.slice(0, 4).map((indicator) => ({
             element: indicator.element,
             text: indicator.text,
             ariaBusy: indicator.ariaBusy,
             role: indicator.role,
           })),
-          pendingRequests: sample.requests.pending,
-          recentFailures: sample.requests.recentFailures,
+          pendingRequests: sample.requests.pending.slice(-4),
+          recentFailures: sample.requests.recentFailures.slice(-4),
           ...(index === 0
             ? {
                 outsideRight: sample.outsideRight
@@ -1502,5 +1502,38 @@ test("артефакты и геометрическая сверка CRM с з�
     path: reportPath,
     contentType: "application/json",
   });
+  await referencePage.close();
+});
+
+test("карточка заявки не расширяет мобильный viewport при 390×680", async ({ page }, testInfo) => {
+  test.skip(!DESIGN_REFERENCE_URL, "Сервер закреплённого макета настраивает browser job CI");
+  test.setTimeout(90_000);
+  trackPageRequests(page);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/crm2");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel("Email").fill(EMAIL);
+  await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await expect(page).toHaveURL(/\/crm$/);
+  await expect(page.locator(".crm-app-shell")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+
+  const referencePage = await page.context().newPage();
+  await referencePage.route(/^https:\/\/fonts\.(?:googleapis\.com|gstatic\.com)\//, (route) =>
+    route.abort(),
+  );
+  const surface = PAIRED_SURFACES.find((candidate) => candidate.id === "shipment-record");
+  if (!surface) throw new Error("Paired surface shipment-record не настроена");
+
+  for (const theme of PAIRED_THEMES) {
+    await preparePairedSurface(page, referencePage, surface, theme);
+    await page.setViewportSize({ width: 390, height: 680 });
+    await referencePage.setViewportSize({ width: 390, height: 680 });
+    await expect(page.getByRole("textbox", { name: "Номер заявки" })).toHaveValue("PW-161");
+    await capture(page, testInfo, `shipment-record-crm-${theme}-390x680-100`);
+  }
+
   await referencePage.close();
 });
