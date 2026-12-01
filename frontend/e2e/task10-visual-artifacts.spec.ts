@@ -107,6 +107,7 @@ type TextScaleResult = {
 };
 type PairedSurfaceCase = {
   surface: SurfaceId;
+  theme: Theme;
   viewport: { width: number; height: number };
   textScale: 1 | 1.25;
   metrics: { crm: SurfaceMetrics; reference: SurfaceMetrics };
@@ -114,6 +115,20 @@ type PairedSurfaceCase = {
   textScaleMetrics?: { crm: TextScaleResult; reference: TextScaleResult };
   clippedText?: { crm: TextClipping[]; reference: TextClipping[] };
   dataNote: string;
+};
+type KanbanCardContent = {
+  title: string;
+  contact: string;
+  linkAccessibleSnapshot: string;
+  contactExposedToAccessibilityTree: boolean;
+};
+type KanbanTextStressCase = {
+  theme: Theme;
+  viewport: { width: number; height: number };
+  textScaleMetrics: { crm: TextScaleResult; reference: TextScaleResult };
+  metrics: { crm: VisualMetrics; reference: VisualMetrics };
+  clippedText: { crm: TextClipping[]; reference: TextClipping[] };
+  cardContent: { crm: KanbanCardContent; reference: KanbanCardContent };
 };
 
 const SCREEN_VIEWPORTS = [
@@ -128,6 +143,9 @@ const TEXT_STRESS_VIEWPORTS = [
   { width: 1280, height: 680 },
   { width: 390, height: 680 },
 ] as const;
+const PAIRED_THEMES = ["light", "dark"] as const satisfies readonly Theme[];
+const KANBAN_TEXT_SELECTORS = [".crm-lead-card__title", ".crm-lead-card__contact"] as const;
+const REFERENCE_KANBAN_TEXT_SELECTORS = [".lead-card__link", ".lead-card__sub"] as const;
 const TEXT_CLIP_CHECK_SELECTORS = [
   "button",
   "a",
@@ -507,32 +525,54 @@ async function setPressed(locator: ReturnType<Page["locator"]>, enabled: boolean
   await expect(locator).toHaveAttribute("aria-pressed", expected);
 }
 
-async function preparePairedSurface(page: Page, referencePage: Page, surface: SurfaceSpec) {
+async function preparePairedSurface(
+  page: Page,
+  referencePage: Page,
+  surface: SurfaceSpec,
+  theme: Theme,
+) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(surface.crmPath);
   await expect(page.locator(".crm-app-shell")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await setProfileSwitch(page, "Тёмный режим", theme === "dark");
+  await ensureProfileMenu(page, false);
+  if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
+  else await expect(page.locator("html")).not.toHaveClass(/dark/);
 
   await referencePage.setViewportSize({ width: 1280, height: 900 });
   await referencePage.goto(`${DESIGN_REFERENCE_URL}${surface.referencePath}`);
   await expect(referencePage.locator(".app")).toBeVisible();
-  await setReferenceTheme(referencePage, "dark");
+  await setReferenceTheme(referencePage, theme);
 
   if (surface.setup === "lead-list") {
     await setPressed(referencePage.locator('.view-switch button[title="Список"]'), true);
   } else if (surface.setup === "customers-tiles" || surface.setup === "customers-table") {
     await expect(page.locator(".crm-customers-page--new")).toBeVisible();
     const layout = surface.setup === "customers-table" ? "table" : "tiles";
-    const label = layout === "table" ? "Таблица" : "Плитки";
-    const crmToggle = page
-      .getByRole("group", { name: "Представление клиентов" })
-      .getByRole("button", { name: label });
-    const referenceToggle = referencePage.locator(`.view-switch button[title="${label}"]`);
-    await expect(crmToggle).toBeVisible();
-    await expect(referenceToggle).toBeVisible();
-    await setPressed(crmToggle, layout === "table");
-    await setPressed(referenceToggle, layout === "table");
+    const crmLayoutGroup = page.getByRole("group", { name: "Представление клиентов" });
+    const crmTilesToggle = crmLayoutGroup.getByRole("button", { name: "Плитки" });
+    const crmTableToggle = crmLayoutGroup.getByRole("button", { name: "Таблица" });
+    const referenceTilesToggle = referencePage.locator('.view-switch button[title="Плитки"]');
+    const referenceTableToggle = referencePage.locator('.view-switch button[title="Таблица"]');
+    for (const toggle of [
+      crmTilesToggle,
+      crmTableToggle,
+      referenceTilesToggle,
+      referenceTableToggle,
+    ]) {
+      await expect(toggle).toBeVisible();
+    }
+    const crmSelectedToggle = layout === "tiles" ? crmTilesToggle : crmTableToggle;
+    const crmUnselectedToggle = layout === "tiles" ? crmTableToggle : crmTilesToggle;
+    const referenceSelectedToggle =
+      layout === "tiles" ? referenceTilesToggle : referenceTableToggle;
+    const referenceUnselectedToggle =
+      layout === "tiles" ? referenceTableToggle : referenceTilesToggle;
+    await setPressed(crmSelectedToggle, true);
+    await expect(crmUnselectedToggle).toHaveAttribute("aria-pressed", "false");
+    await setPressed(referenceSelectedToggle, true);
+    await expect(referenceUnselectedToggle).toHaveAttribute("aria-pressed", "false");
   }
 
   await expect(page.locator(surface.crmReady)).toBeVisible();
@@ -652,9 +692,37 @@ async function apply125TextScale(page: Page, selectors: string[]): Promise<TextS
     const scale = 1.25;
     const root = document.documentElement;
     const rootMarker = "data-task10-root-font-before";
+    const rootInlineMarker = "data-task10-root-inline-font-before";
     const textMarker = "data-task10-font-before";
-    const rootFontSizeBefore = root.getAttribute(rootMarker) ?? getComputedStyle(root).fontSize;
+    const inlineMarker = "data-task10-inline-font-before";
+    const restoreInlineFont = (element: HTMLElement, marker: string) => {
+      const serialized = element.getAttribute(marker);
+      if (serialized === null) return;
+      const original = JSON.parse(serialized) as { value: string; priority: string };
+      if (original.value) element.style.setProperty("font-size", original.value, original.priority);
+      else element.style.removeProperty("font-size");
+      element.removeAttribute(marker);
+    };
+
+    for (const element of document.querySelectorAll<HTMLElement>(`[${textMarker}]`)) {
+      restoreInlineFont(element, inlineMarker);
+      element.removeAttribute(textMarker);
+    }
+    restoreInlineFont(root, rootInlineMarker);
+    root.removeAttribute(rootMarker);
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+
+    const rootFontSizeBefore = getComputedStyle(root).fontSize;
     root.setAttribute(rootMarker, rootFontSizeBefore);
+    root.setAttribute(
+      rootInlineMarker,
+      JSON.stringify({
+        value: root.style.getPropertyValue("font-size"),
+        priority: root.style.getPropertyPriority("font-size"),
+      }),
+    );
 
     const textElements = Array.from(document.body.querySelectorAll<HTMLElement>("*"))
       .filter((element) => {
@@ -664,8 +732,15 @@ async function apply125TextScale(page: Page, selectors: string[]): Promise<TextS
         return hasText && Number.parseFloat(getComputedStyle(element).fontSize) > 0;
       })
       .map((element) => {
-        const beforeText = element.getAttribute(textMarker) ?? getComputedStyle(element).fontSize;
+        const beforeText = getComputedStyle(element).fontSize;
         element.setAttribute(textMarker, beforeText);
+        element.setAttribute(
+          inlineMarker,
+          JSON.stringify({
+            value: element.style.getPropertyValue("font-size"),
+            priority: element.style.getPropertyPriority("font-size"),
+          }),
+        );
         return { element, before: Number.parseFloat(beforeText) };
       });
 
@@ -763,6 +838,53 @@ async function readTextClipping(page: Page, sampleSelectors: string[]): Promise<
   );
 }
 
+async function readKanbanCardContent(page: Page, reference: boolean): Promise<KanbanCardContent> {
+  const titleSelector = reference ? ".lead-card__link" : ".crm-lead-card__title";
+  const contactSelector = reference ? ".lead-card__sub" : ".crm-lead-card__contact";
+  const linkSelector = reference ? ".lead-card__link" : ".crm-lead-card__link";
+  const titleElement = page.locator(titleSelector).first();
+  const contactElement = page.locator(contactSelector).first();
+  const link = page.locator(linkSelector).first();
+
+  await expect(titleElement).toBeVisible();
+  await expect(contactElement).toBeVisible();
+  await expect(link).toBeVisible();
+  const title = (await titleElement.innerText()).replace(/\s+/g, " ").trim();
+  const contact = (await contactElement.innerText()).replace(/\s+/g, " ").trim();
+  expect(title).not.toBe("");
+  expect(contact).not.toBe("");
+  await expect(page.getByRole("link", { name: title, exact: false })).toBeVisible();
+  if (!reference) {
+    await expect(page.getByRole("link", { name: contact, exact: false })).toBeVisible();
+  }
+
+  const contactExposedToAccessibilityTree = await contactElement.evaluate((element) => {
+    const hiddenAncestor = element.closest('[aria-hidden="true"], [hidden], [inert]');
+    let current: Element | null = element;
+    let visuallyExposed = true;
+    while (current && current !== document.body) {
+      const style = getComputedStyle(current);
+      if (style.display === "none" || style.visibility === "hidden") {
+        visuallyExposed = false;
+        break;
+      }
+      current = current.parentElement;
+    }
+    return !hiddenAncestor && visuallyExposed && Boolean(element.textContent?.trim());
+  });
+  expect(contactExposedToAccessibilityTree).toBe(true);
+  const linkAccessibleSnapshot = await link.ariaSnapshot();
+  expect(linkAccessibleSnapshot).toContain(title);
+  if (!reference) expect(linkAccessibleSnapshot).toContain(contact);
+
+  return {
+    title,
+    contact,
+    linkAccessibleSnapshot,
+    contactExposedToAccessibilityTree,
+  };
+}
+
 function geometryDelta(crm: SurfaceMetrics, reference: SurfaceMetrics) {
   const delta = (left: SurfaceBox | null, right: SurfaceBox | null, key: "width" | "height") =>
     left && right ? Math.round((left[key] - right[key]) * 100) / 100 : null;
@@ -797,75 +919,79 @@ async function capturePairedSurfaceMatrix(
 
   const cases: PairedSurfaceCase[] = [];
   for (const surface of PAIRED_SURFACES) {
-    await preparePairedSurface(page, referencePage, surface);
-    const standardViewports = surface.card
-      ? [...SCREEN_VIEWPORTS, ...TEXT_STRESS_VIEWPORTS]
-      : [...SCREEN_VIEWPORTS];
+    for (const theme of PAIRED_THEMES) {
+      await preparePairedSurface(page, referencePage, surface, theme);
+      const standardViewports = surface.card
+        ? [...SCREEN_VIEWPORTS, ...TEXT_STRESS_VIEWPORTS]
+        : [...SCREEN_VIEWPORTS];
 
-    for (const viewport of standardViewports) {
-      await page.setViewportSize(viewport);
-      await referencePage.setViewportSize(viewport);
-      const suffix = `${viewport.width}x${viewport.height}-100`;
-      await capture(page, testInfo, `surface-${surface.id}-crm-${suffix}`);
-      await capture(referencePage, testInfo, `surface-${surface.id}-reference-${suffix}`, false);
-      const crmMetrics = await readSurfaceMetrics(page, false, surface.crmRegion);
-      const referenceMetrics = await readSurfaceMetrics(
-        referencePage,
-        true,
-        surface.referenceRegion,
-      );
-      expect(crmMetrics.viewport).toEqual(referenceMetrics.viewport);
-      expect(crmMetrics.theme).toBe("dark");
-      expect(referenceMetrics.theme).toBe("dark");
-      cases.push({
-        surface: surface.id,
-        viewport,
-        textScale: 1,
-        metrics: { crm: crmMetrics, reference: referenceMetrics },
-        geometryDelta: geometryDelta(crmMetrics, referenceMetrics),
-        dataNote: surface.dataNote,
-      });
-    }
+      for (const viewport of standardViewports) {
+        await page.setViewportSize(viewport);
+        await referencePage.setViewportSize(viewport);
+        const suffix = `${theme}-${viewport.width}x${viewport.height}-100`;
+        await capture(page, testInfo, `surface-${surface.id}-crm-${suffix}`);
+        await capture(referencePage, testInfo, `surface-${surface.id}-reference-${suffix}`, false);
+        const crmMetrics = await readSurfaceMetrics(page, false, surface.crmRegion);
+        const referenceMetrics = await readSurfaceMetrics(
+          referencePage,
+          true,
+          surface.referenceRegion,
+        );
+        expect(crmMetrics.viewport).toEqual(referenceMetrics.viewport);
+        expect(crmMetrics.theme).toBe(theme);
+        expect(referenceMetrics.theme).toBe(theme);
+        cases.push({
+          surface: surface.id,
+          theme,
+          viewport,
+          textScale: 1,
+          metrics: { crm: crmMetrics, reference: referenceMetrics },
+          geometryDelta: geometryDelta(crmMetrics, referenceMetrics),
+          dataNote: surface.dataNote,
+        });
+      }
 
-    for (const viewport of TEXT_STRESS_VIEWPORTS) {
-      await page.setViewportSize(viewport);
-      await referencePage.setViewportSize(viewport);
-      const crmTextScale = await apply125TextScale(page, surface.crmTextSelectors);
-      const referenceTextScale = await apply125TextScale(
-        referencePage,
-        surface.referenceTextSelectors,
-      );
-      const suffix = `${viewport.width}x${viewport.height}-text-125`;
-      await capture(page, testInfo, `surface-${surface.id}-crm-${suffix}`);
-      await capture(referencePage, testInfo, `surface-${surface.id}-reference-${suffix}`, false);
-      const crmClipping = await readTextClipping(page, surface.crmTextSelectors);
-      const referenceClipping = await readTextClipping(
-        referencePage,
-        surface.referenceTextSelectors,
-      );
-      expect(
-        crmClipping,
-        `Обрезанный текст CRM на экране ${surface.id} при ${viewport.width}px и увеличении 125%`,
-      ).toEqual([]);
-      const crmMetrics = await readSurfaceMetrics(page, false, surface.crmRegion);
-      const referenceMetrics = await readSurfaceMetrics(
-        referencePage,
-        true,
-        surface.referenceRegion,
-      );
-      expect(crmMetrics.viewport).toEqual(referenceMetrics.viewport);
-      expect(crmMetrics.theme).toBe("dark");
-      expect(referenceMetrics.theme).toBe("dark");
-      cases.push({
-        surface: surface.id,
-        viewport,
-        textScale: 1.25,
-        metrics: { crm: crmMetrics, reference: referenceMetrics },
-        geometryDelta: geometryDelta(crmMetrics, referenceMetrics),
-        textScaleMetrics: { crm: crmTextScale, reference: referenceTextScale },
-        clippedText: { crm: crmClipping, reference: referenceClipping },
-        dataNote: surface.dataNote,
-      });
+      for (const viewport of TEXT_STRESS_VIEWPORTS) {
+        await page.setViewportSize(viewport);
+        await referencePage.setViewportSize(viewport);
+        const crmTextScale = await apply125TextScale(page, surface.crmTextSelectors);
+        const referenceTextScale = await apply125TextScale(
+          referencePage,
+          surface.referenceTextSelectors,
+        );
+        const suffix = `${theme}-${viewport.width}x${viewport.height}-text-125`;
+        await capture(page, testInfo, `surface-${surface.id}-crm-${suffix}`);
+        await capture(referencePage, testInfo, `surface-${surface.id}-reference-${suffix}`, false);
+        const crmClipping = await readTextClipping(page, surface.crmTextSelectors);
+        const referenceClipping = await readTextClipping(
+          referencePage,
+          surface.referenceTextSelectors,
+        );
+        expect(
+          crmClipping,
+          `Обрезанный текст CRM на экране ${surface.id} в теме ${theme} при ${viewport.width}px и увеличении 125%`,
+        ).toEqual([]);
+        const crmMetrics = await readSurfaceMetrics(page, false, surface.crmRegion);
+        const referenceMetrics = await readSurfaceMetrics(
+          referencePage,
+          true,
+          surface.referenceRegion,
+        );
+        expect(crmMetrics.viewport).toEqual(referenceMetrics.viewport);
+        expect(crmMetrics.theme).toBe(theme);
+        expect(referenceMetrics.theme).toBe(theme);
+        cases.push({
+          surface: surface.id,
+          theme,
+          viewport,
+          textScale: 1.25,
+          metrics: { crm: crmMetrics, reference: referenceMetrics },
+          geometryDelta: geometryDelta(crmMetrics, referenceMetrics),
+          textScaleMetrics: { crm: crmTextScale, reference: referenceTextScale },
+          clippedText: { crm: crmClipping, reference: referenceClipping },
+          dataNote: surface.dataNote,
+        });
+      }
     }
   }
   return cases;
@@ -898,6 +1024,15 @@ test("артефакты и геометрическая сверка CRM с з�
   await expect(page.locator(".crm-lead-card").first()).toBeVisible();
 
   const referencePage = await page.context().newPage();
+  const referenceOrigin = new URL(DESIGN_REFERENCE_URL!).origin;
+  expect(new URL(page.url()).origin).not.toBe(referenceOrigin);
+  expect(await page.evaluate(() => window.localStorage.getItem("crm.role"))).not.toBe("admin");
+  // Это исключительно локальная демо-роль reference-макета. Скрипт страницы
+  // пишет её только на origin закреплённого reference и не меняет CRM storage,
+  // CRM-код, backend, проверки доступа или production.
+  await referencePage.addInitScript((origin) => {
+    if (window.location.origin === origin) window.localStorage.setItem("crm.role", "admin");
+  }, referenceOrigin);
   // Оригинальный mock index.html подключает Google Fonts. Блокируем только
   // эти запросы на изолированной странице макета: браузерная сверка остаётся
   // воспроизводимой и не расширяет сетевые обращения приложения.
@@ -905,6 +1040,11 @@ test("артефакты и геометрическая сверка CRM с з�
     route.abort(),
   );
   await referencePage.setViewportSize({ width: 1280, height: 900 });
+  await referencePage.goto(`${DESIGN_REFERENCE_URL}/admin`);
+  await expect(referencePage.locator(".app")).toBeVisible();
+  await expect(referencePage.locator(".admin-layout")).toBeVisible();
+  await expect(referencePage.locator(".admin-content table")).toBeVisible();
+  expect(await referencePage.evaluate(() => window.localStorage.getItem("crm.role"))).toBe("admin");
   await referencePage.goto(`${DESIGN_REFERENCE_URL}/crm`);
   await expect(referencePage.locator(".app")).toBeVisible();
   await expect(referencePage.locator(".col").first()).toBeVisible();
@@ -982,6 +1122,74 @@ test("артефакты и геометрическая сверка CRM с з�
     }
   }
 
+  const kanbanTextStressCases: KanbanTextStressCase[] = [];
+  for (const theme of PAIRED_THEMES) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await setProfileSwitch(page, "Новый вид", true);
+    await ensureProfileMenu(page, false);
+    await setProfileSwitch(page, "Тёмный режим", theme === "dark");
+    await ensureProfileMenu(page, false);
+    await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+    await referencePage.setViewportSize({ width: 1280, height: 900 });
+    await setReferenceTheme(referencePage, theme);
+
+    for (const viewport of TEXT_STRESS_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await referencePage.setViewportSize(viewport);
+      await expect(page.locator(".crm-lead-card").first()).toBeVisible();
+      await expect(referencePage.locator(".lead-card").first()).toBeVisible();
+      const crmTextScale = await apply125TextScale(page, [...KANBAN_TEXT_SELECTORS]);
+      const referenceTextScale = await apply125TextScale(referencePage, [
+        ...REFERENCE_KANBAN_TEXT_SELECTORS,
+      ]);
+      expect(crmTextScale.samples.map((sample) => sample.selector)).toEqual([
+        ...KANBAN_TEXT_SELECTORS,
+      ]);
+      expect(referenceTextScale.samples.map((sample) => sample.selector)).toEqual([
+        ...REFERENCE_KANBAN_TEXT_SELECTORS,
+      ]);
+
+      const crmName = `crm-board-new-${theme}-${viewport.width}x${viewport.height}-kanban-text-125`;
+      const referenceName = `reference-board-${theme}-${viewport.width}x${viewport.height}-kanban-text-125`;
+      await capture(page, testInfo, crmName);
+      await capture(referencePage, testInfo, referenceName, false, ".board");
+      const crmClipping = await readTextClipping(page, [...KANBAN_TEXT_SELECTORS]);
+      const referenceClipping = await readTextClipping(referencePage, [
+        ...REFERENCE_KANBAN_TEXT_SELECTORS,
+      ]);
+      expect(
+        crmClipping,
+        `Обрезанный текст CRM kanban при 125%, ${theme}, ${viewport.width}×${viewport.height}`,
+      ).toEqual([]);
+      const crmCardContent = await readKanbanCardContent(page, false);
+      const referenceCardContent = await readKanbanCardContent(referencePage, true);
+      const crmMetrics = await readVisualMetrics(page, false);
+      const referenceMetrics = await readVisualMetrics(referencePage, true);
+      expect(crmMetrics.theme).toBe(theme);
+      expect(referenceMetrics.theme).toBe(theme);
+      kanbanTextStressCases.push({
+        theme,
+        viewport,
+        textScaleMetrics: { crm: crmTextScale, reference: referenceTextScale },
+        metrics: { crm: crmMetrics, reference: referenceMetrics },
+        clippedText: { crm: crmClipping, reference: referenceClipping },
+        cardContent: { crm: crmCardContent, reference: referenceCardContent },
+      });
+    }
+  }
+
+  // Перезагрузка удаляет временные inline-стили предыдущего текста 125% перед
+  // отдельным стресс-тестом корневого rem-размера.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await expect(page.locator(".crm-kanban-renderer")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "new");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await referencePage.setViewportSize({ width: 1280, height: 900 });
+  await referencePage.reload();
+  await expect(referencePage.locator(".app")).toBeVisible();
+  await setReferenceTheme(referencePage, "dark");
+
   // Увеличение корневого размера шрифта — стресс-режим rem-зависимой
   // геометрии. Это отдельная браузерная симуляция, не заявление о ручном
   // просмотре системного zoom владельца.
@@ -1004,7 +1212,7 @@ test("артефакты и геометрическая сверка CRM с з�
   });
 
   const pairedSurfaceCases = await capturePairedSurfaceMatrix(page, referencePage, testInfo);
-  const expectedSurfaceCaseCount = PAIRED_SURFACES.reduce(
+  const expectedCasesPerTheme = PAIRED_SURFACES.reduce(
     (count, surface) =>
       count +
       SCREEN_VIEWPORTS.length +
@@ -1012,7 +1220,9 @@ test("артефакты и геометрическая сверка CRM с з�
       TEXT_STRESS_VIEWPORTS.length,
     0,
   );
+  const expectedSurfaceCaseCount = expectedCasesPerTheme * PAIRED_THEMES.length;
   expect(pairedSurfaceCases).toHaveLength(expectedSurfaceCaseCount);
+  expect(kanbanTextStressCases).toHaveLength(PAIRED_THEMES.length * TEXT_STRESS_VIEWPORTS.length);
   expect([...externalFontRequests]).toEqual([]);
 
   const reportPath = testInfo.outputPath("task10-visual-matrix.json");
@@ -1031,7 +1241,12 @@ test("артефакты и геометрическая сверка CRM с з�
       textScale:
         "125% — браузерная симуляция увеличенного текста; системный масштаб/zoom и ручная визуальная приёмка владельцем отдельно не проверялись.",
       boardCases: report,
+      kanbanTextStress: {
+        viewports: TEXT_STRESS_VIEWPORTS,
+        cases: kanbanTextStressCases,
+      },
       pairedSurfaceMatrix: {
+        themes: PAIRED_THEMES,
         standardViewports: SCREEN_VIEWPORTS,
         cardViewportsBelow700px: TEXT_STRESS_VIEWPORTS,
         textStressViewports: TEXT_STRESS_VIEWPORTS,
