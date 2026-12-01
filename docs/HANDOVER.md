@@ -3,7 +3,7 @@
 Ветка сессии: `arena/900b2a73-crm`, ответвлена от коммита `c3816ee` ветки
 `arena/6351b53b-crm`.
 
-## Задание № 9 — бухгалтерия-заглушка (код реализован; завершение проверок в работе)
+## Задание № 9 — бухгалтерия-заглушка (код готов; независимая приёмка ожидается)
 
 Рабочая ветка — `arena/900b2a73-crm`, исходный SHA до № 9 —
 `7703385c4b32258aaa458351f05079d0c8cdfb61`. Договор:
@@ -30,24 +30,30 @@ light/dark через настоящий Navbar, выбор вида и пере
 обе темы, overflow/обрезание, прокрутка доступных превью и точные computed
 styles; legacy сравнивается с принятой базой.
 
-После `npm ci` локально прошли frontend lint, Prettier, `tsc -b`, строгая
-TypeScript-проверка E2E, полный Vitest с coverage gate без его снижения,
-production build и `npm audit --audit-level=high`. Остались прежние 7 moderate
-advisories; high/critical нет. Build сохранил предупреждения Rollup о Zod и
-чанке более 500 kB. Playwright discovery — **45 сценариев**. Локальный Chromium
-и тестовый backend недоступны, поэтому реальный браузерный прогон будет в CI;
-ручной визуальный просмотр не проводился. Backend/API не менялись.
+Локально после обновления lockfile прошли `npm ci`, frontend lint, Prettier,
+`tsc -b`, строгая TypeScript-проверка E2E, полный Vitest с coverage gate без его
+снижения, production build и `npm audit --audit-level=high` (**0 уязвимостей**).
+Аудит CI на следующем push после первого зелёного прогона выявил advisory,
+которые уже появились в npm registry: React Router 7.18.4 и cross-spawn 7.0.6.
+`npm audit fix` обновил только `frontend/package-lock.json` внутри существующих
+semver ranges (React Router 7.18.7, cross-spawn 7.1.2, typescript-eslint 8.74.0
+и связанные patch/minor зависимости); `package.json`, CRM-код и API не менялись.
+CI [46578372718](https://github.com/Roses1s/crm/actions/runs/46578372718) упал
+только на frontend audit; остальные пять jobs, включая browser, прошли.
+Сборка сохраняет предупреждения Rollup о Zod и чанке более 500 kB. Playwright
+discovery — **45 сценариев**. Локальный Chromium и тестовый backend недоступны;
+ручной визуальный просмотр не проводился.
 
 **Проверки и передача:** `docs/SNAPSHOT.md` пересобран штатным генератором;
 `--check`, frontend Prettier и `git diff --check` прошли. GitHub Actions
 [46576625142](https://github.com/Roses1s/crm/actions/runs/46576625142) на SHA
-`716ceba922b6193cea97a8445af69749a1ca52f7` завершился успешно: **6/6 jobs**;
-Browser job — **45 passed (4.8m)**, flaky не отмечены. Выполнены Chromium-тесты
-на изолированной тестовой БД, backend PostgreSQL/Valkey, frontend, Docker и
-Nginx. Для передачи использовать завершённый зелёный workflow на последнем
-SHA текущей ветки; полная проверка запускается при каждом push. Следующий
-продуктовый шаг — независимая приёмка № 9; самостоятельно не принимать. № 10,
-`/crm2` и production не начинать.
+`716ceba922b6193cea97a8445af69749a1ca52f7` прошёл **6/6 jobs**; Browser job —
+**45 passed (4.8m)**, flaky в сводке не отмечены. Этот успешный прогон запускал
+Chromium на изолированной тестовой БД; backend PostgreSQL/Valkey, frontend,
+Docker и Nginx тоже прошли. Для передачи требуется полный зелёный workflow на
+последнем tip ветки (включая обновлённый lockfile); затем следующий продуктовый
+шаг — независимая приёмка № 9. Самостоятельно не принимать. № 10, `/crm2` и
+production не начинать.
 
 **Принятие предыдущего этапа:** владелец подтвердил № 8 на SHA
 `7703385c4b32258aaa458351f05079d0c8cdfb61`; исправлений не требуется. Полный CI

@@ -29,25 +29,32 @@ light/dark через реальные механизмы переключени
 × 720/680, обе темы, отсутствие overflow/обрезания, доступность превью при
 прокрутке и computed styles. Контроль legacy сравнивается с принятой базой.
 
-Локальный frontend pipeline прошёл после `npm ci`: lint, format, `tsc -b`,
-строгую типизацию E2E, полный Vitest с coverage без снижения порогов, production
-build и `npm audit --audit-level=high`. Остались прежние 7 moderate advisories;
-high/critical нет. Сборка сохранила предупреждения Rollup о PURE-комментариях
-Zod и чанке >500 kB. Playwright discovery находит **45 сценариев**. Локальный
-браузерный прогон недоступен: нет Chromium и подготовленной тестовой БД; браузер
-будет проверен CI. Backend-код не менялся, локальные backend-тесты в этой среде
-не запускались. `git diff --check` прошёл.
+Локальный frontend pipeline после `npm ci` прошёл: lint, format, `tsc -b`,
+строгая типизация E2E, полный Vitest с coverage без снижения порогов, production
+build. Playwright discovery находит **45 сценариев**. Первоначальный аудит
+показывал 7 moderate advisory; затем очередной CI-аудит увидел уже опубликованные
+уязвимости в `react-router`/`react-router-dom` и `cross-spawn`, поэтому job
+[46578372718](https://github.com/Roses1s/crm/actions/runs/46578372718) упал только
+на последнем npm audit step (остальные пять jobs, включая browser, были зелёными).
+Исправление — lockfile-only обновления в существующих semver ranges: React Router
+7.18.4 → 7.18.7, cross-spawn 7.0.6 → 7.1.2, typescript-eslint 8.71.0 → 8.74.0 и
+патч связанные пакеты. `package.json`, приложение и API не менялись. После
+`npm ci` новый полный frontend pipeline прошёл, а `npm audit --audit-level=high`
+показывает **0 vulnerabilities**. Остались прежние предупреждения Rollup о
+PURE-комментариях Zod и чанке >500 kB.
 
-`python scripts/snapshot.py` и `--check`, frontend Prettier и `git diff --check`
-прошли; `docs/SNAPSHOT.md` обновлён штатным генератором. GitHub Actions
+Первый GitHub Actions
 [46576625142](https://github.com/Roses1s/crm/actions/runs/46576625142) на SHA
 `716ceba922b6193cea97a8445af69749a1ca52f7` прошёл **6/6 jobs**. Browser job
 запустил Chromium на изолированной тестовой БД: **45 passed (4.8m)**; flaky в
-итоговой сводке не отмечены. Проверены backend PostgreSQL/Valkey, frontend,
-Docker и Nginx вместе с кодом и snapshot. Ручной визуальный просмотр не
-проводился и автоматическими computed-style проверками не подменяется. № 9 не
-принимать самостоятельно; передать на независимую приёмку. № 10, `/crm2` и
-production вне объёма.
+итоговой сводке не отмечены. Следующий шаг CI должен также проверить обновлённый
+lockfile на tip ветки; для передачи требуется зелёный полный workflow последнего
+SHA. `python scripts/snapshot.py` и `--check`, frontend Prettier и
+`git diff --check` прошли; `docs/SNAPSHOT.md` обновлён штатным генератором.
+Локальный Chromium и тестовая БД недоступны, поэтому отдельный локальный browser
+run и ручной визуальный просмотр не проводились. Последний не подменяется
+автоматическими computed-style проверками. № 9 не принимать самостоятельно;
+передать на независимую приёмку. № 10, `/crm2` и production вне объёма.
 
 ## Задание № 8 — администрирование (принято владельцем)
 
