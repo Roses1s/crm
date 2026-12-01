@@ -450,8 +450,14 @@ async function capture(
     document: document.documentElement.scrollWidth,
   }));
   if (assertNoOverflow) {
-    expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
-    expect(dimensions.body).toBeLessThanOrEqual(dimensions.viewport + 1);
+    expect(
+      dimensions.document,
+      `Горизонтальный overflow документа в ${name}: ${dimensions.document}px при viewport ${dimensions.viewport}px`,
+    ).toBeLessThanOrEqual(dimensions.viewport + 1);
+    expect(
+      dimensions.body,
+      `Горизонтальный overflow body в ${name}: ${dimensions.body}px при viewport ${dimensions.viewport}px`,
+    ).toBeLessThanOrEqual(dimensions.viewport + 1);
   }
   await page.screenshot({
     path: testInfo.outputPath(`${name}.png`),
