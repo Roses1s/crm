@@ -39,12 +39,15 @@ Zod и чанке >500 kB. Playwright discovery находит **45 сценар
 не запускались. `git diff --check` прошёл.
 
 `python scripts/snapshot.py` и `--check`, frontend Prettier и `git diff --check`
-прошли; `docs/SNAPSHOT.md` обновлён штатным генератором. Следующий gate — полный
-CI именно на окончательном SHA с документами; записать результат Playwright и
-наличие/отсутствие flaky. Ручной визуальный просмотр не проводился и
-автоматическими computed-style проверками не подменяется. № 9 не принимать
-самостоятельно; передать на независимую приёмку. № 10, `/crm2` и production
-вне объёма.
+прошли; `docs/SNAPSHOT.md` обновлён штатным генератором. GitHub Actions
+[46576625142](https://github.com/Roses1s/crm/actions/runs/46576625142) на SHA
+`716ceba922b6193cea97a8445af69749a1ca52f7` прошёл **6/6 jobs**. Browser job
+запустил Chromium на изолированной тестовой БД: **45 passed (4.8m)**; flaky в
+итоговой сводке не отмечены. Проверены backend PostgreSQL/Valkey, frontend,
+Docker и Nginx вместе с кодом и snapshot. Ручной визуальный просмотр не
+проводился и автоматическими computed-style проверками не подменяется. № 9 не
+принимать самостоятельно; передать на независимую приёмку. № 10, `/crm2` и
+production вне объёма.
 
 ## Задание № 8 — администрирование (принято владельцем)
 
