@@ -41,26 +41,29 @@ admin/manager, URL/reload/history, чужих данных, профиля/хр�
 редиректа. Новый Playwright-сценарий собирает пары скриншотов CRM/макета в
 закреплённой ревизии `e256bad819a456c07bc2b39baa459dde61288227`, light/dark,
 legacy/new и всех шести ширин × высот 720/680; отдельно снимает root font-size
-125%. В сравнении без изменения уже принятого поведения отмечено: reference
-складывает доску в столбец при `≤680px`, тогда как CRM сохраняет 258px
-горизонтальную полосу; итоговый каскад reference сохраняет sidebar 228px, CRM —
-288px drawer при `≤900px`.
+125%. В сравнении без изменения уже принятого поведения отмечено: при
+`≤680px` итоговый каскад reference оставляет доску CSS grid с треком 258px
+(мобильное правило из `shell.css` проигрывает более позднему `board.css`), CRM
+использует flex-row с такой же шириной 258px. Итоговый reference sidebar — 228px
+при `≤900px`, CRM показывает drawer 288px.
 
 Первый полный GitHub Actions run на SHA `dc9707f4a07413cbfa40220430b2ad80e10fff85`
 — [46594932318](https://github.com/Roses1s/crm/actions/runs/46594932318): **5/6
-jobs прошли**; browser — **47/49**. Два отрыва были ошибками самих новых
-assertion-ов: fixture называется «чужая активная» (не «чужой активный»), а
-фактическая ширина reference sidebar по конечному cascade — 228px (не 268px).
-Обе проверки/описания скорректированы в рабочем дереве; новый CI ещё ожидает
-отправки. Сценарий остановился до записи JSON-матрицы; успешный набор снимков,
+jobs прошли**, browser — **47/49**. Исправлены имя fixture («чужая активная»)
+и конечная ширина reference sidebar (228px). Второй run на SHA `9f4e296` —
+[46596061296](https://github.com/Roses1s/crm/actions/runs/46596061296): также
+**5/6 jobs**, browser — **48/49**. Последняя ошибка подтвердила grid-layout
+reference на узкой ширине; assertion теперь соответствует итоговому каскаду.
+Оба browser-run остановились до записи JSON-матрицы; финальные screenshots,
 фактический просмотр и визуальная приёмка владельца пока не заявляются.
+Новый полный CI ожидает отправки текущих правок.
 
 Локально после изменений: `npm ci`; frontend lint/format/`tsc -b`, строгая
 проверка TypeScript для E2E, полный Vitest — **756 passed / 69 файлов**,
 85.28% statements / 83.27% branches / 87.60% lines, production build и
 `npm audit --audit-level=high` (0 уязвимостей). E2E discovery — **49 тестов в 9
-файлах**. Локально Chromium отсутствует; первый CI browser run завершился
-47/49, подробности и исправления — выше. Backend Ruff,
+файлах**. Локально Chromium отсутствует; два CI browser run завершились
+47/49 и 48/49 соответственно, подробности — выше. Backend Ruff,
 формат, mypy, **227 passed / 8 skipped**, branch coverage 71%, оба `pip-audit`,
 SQLite `alembic upgrade head/check` прошли. Build сохраняет предупреждения
 Rollup о Zod `@PURE` и чанке >500 kB. API, миграции, demo-данные, `crm2.*`,

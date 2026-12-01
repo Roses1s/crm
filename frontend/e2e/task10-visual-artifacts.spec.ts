@@ -258,16 +258,10 @@ test("артефакты и геометрическая сверка CRM с з�
             // compact.css is loaded after the reference's mobile shell rule and wins the cascade.
             expect(referenceMetrics.sidebar?.width).toBe(228);
           }
-          if (viewport.width > 680) {
-            // На широких экранах оба итоговых каскада используют колонку 258 px.
-            expect(referenceMetrics.column?.width).toBe(258);
-            expect(referenceMetrics.board?.display).toBe("grid");
-          } else {
-            // На телефоне макет складывает колонки в столбец, а принятая CRM
-            // сохраняет горизонтальную ленту фиксированной ширины.
-            expect(referenceMetrics.board?.display).toBe("flex");
-            expect(referenceMetrics.board?.flexDirection).toBe("column");
-          }
+          // Final CSS order leaves the reference board as a 258px-column grid,
+          // including narrow widths; CRM keeps the same lane width in a flex row.
+          expect(referenceMetrics.column?.width).toBe(258);
+          expect(referenceMetrics.board?.display).toBe("grid");
           expect(crmMetrics.board?.display).toBe("flex");
           expect(crmMetrics.board?.flexDirection).toBe("row");
           report.push({ view, theme, metrics: { crm: crmMetrics, reference: referenceMetrics } });
@@ -309,7 +303,7 @@ test("артефакты и геометрическая сверка CRM с з�
       comparison:
         "paired viewport screenshots and final computed geometry; no pixel-diff threshold",
       knownResponsiveDifference:
-        "At widths <=680px the reference stacks board columns while the accepted CRM keeps a 258px horizontal lane. The final reference cascade keeps a 228px sidebar at widths <=900px, while CRM uses a 288px mobile drawer. Captured and reported without changing accepted task 2/3 behavior.",
+        "At widths <=680px the final reference cascade retains a 258px grid lane (the earlier mobile stacking rule does not win); CRM retains a 258px horizontal flex lane. The reference sidebar measures 228px at widths <=900px, while CRM uses a 288px mobile drawer. Captured without changing accepted task 2/3 behavior.",
       fontRequests: {
         crmGoogleFonts: [...externalFontRequests],
         referenceGoogleFonts: "blocked for offline deterministic capture",
